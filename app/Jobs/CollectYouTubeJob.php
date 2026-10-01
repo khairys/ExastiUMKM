@@ -4,11 +4,12 @@ namespace App\Jobs;
 
 use App\Models\CollectionRun;
 use App\Services\CollectionService;
+use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Throwable;
 
-class CollectYouTubeJob implements ShouldQueue
+class CollectYouTubeJob implements ShouldQueue, ShouldBeUnique
 {
     use Queueable;
 

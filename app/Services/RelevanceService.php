@@ -343,7 +343,7 @@ class RelevanceService
         $count = 0;
 
         foreach ($opinions as $opinion) {
-            $videoTitle = $opinion->source?->title;
+            $videoTitle = $opinion->source?->name;
             $videoDesc = $opinion->source?->metadata['description'] ?? null;
             $keyword = $opinion->metadata['target_keyword'] ?? '';
             $location = $opinion->metadata['target_location'] ?? null;

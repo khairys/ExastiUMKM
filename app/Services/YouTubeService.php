@@ -47,12 +47,14 @@ class YouTubeService
             $videoId = $video['external_id'];
             $comments = $this->getVideoComments($videoId, $maxCommentsPerVideo);
             $video['comments'] = $comments;
+            unset($comments);
 
             if ($onVideoCollected) {
                 $onVideoCollected($video, $index + 1, $totalVideos);
+                unset($video);
+            } else {
+                $results[] = $video;
             }
-
-            $results[] = $video;
         }
 
         return [

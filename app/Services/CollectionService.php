@@ -10,6 +10,8 @@ use App\Models\Opinion;
 use App\Models\Source;
 use Carbon\Carbon;
 use Exception;
+use Illuminate\Contracts\Cache\LockTimeoutException;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -34,19 +36,40 @@ class CollectionService
     }
 
     /**
-     * Create a pending collection run or return existing active run (RF-10.2 & Active Run Protection).
+     * Atomically find existing active run or create a new one.
      *
      * @param CollectionTarget $target
      * @param string $sourceType
-     * @return CollectionRun
+     * @return array{0: CollectionRun, 1: bool} Tuple of [$run, $wasCreated]
      * @throws Exception
      */
-    public function createRun(CollectionTarget $target, string $sourceType): CollectionRun
+    public function findOrCreateRun(CollectionTarget $target, string $sourceType): array
     {
         if (!in_array($sourceType, ['google_maps', 'youtube'], true)) {
             throw new Exception("Source type tidak valid: {$sourceType}");
         }
 
+        $lockKey = "collection-run:{$target->id}:{$sourceType}";
+        $lock = Cache::lock($lockKey, 10);
+
+        try {
+            return $lock->block(5, function () use ($target, $sourceType) {
+                return $this->performFindOrCreateRun($target, $sourceType);
+            });
+        } catch (LockTimeoutException) {
+            return $this->performFindOrCreateRun($target, $sourceType);
+        }
+    }
+
+    /**
+     * Check for active run and create if not found.
+     *
+     * @param CollectionTarget $target
+     * @param string $sourceType
+     * @return array{0: CollectionRun, 1: bool}
+     */
+    protected function performFindOrCreateRun(CollectionTarget $target, string $sourceType): array
+    {
         // Active run protection: prevent multiple active runs for same target & source
         $activeRun = CollectionRun::where('collection_target_id', $target->id)
             ->where('source_type', $sourceType)
@@ -54,10 +77,10 @@ class CollectionService
             ->first();
 
         if ($activeRun) {
-            return $activeRun;
+            return [$activeRun, false];
         }
 
-        return CollectionRun::create([
+        $newRun = CollectionRun::create([
             'collection_target_id' => $target->id,
             'source_type' => $sourceType,
             'status' => 'pending',
@@ -73,6 +96,22 @@ class CollectionService
             'started_at' => null,
             'finished_at' => null,
         ]);
+
+        return [$newRun, true];
+    }
+
+    /**
+     * Create a pending collection run or return existing active run (RF-10.2 & Active Run Protection).
+     *
+     * @param CollectionTarget $target
+     * @param string $sourceType
+     * @return CollectionRun
+     * @throws Exception
+     */
+    public function createRun(CollectionTarget $target, string $sourceType): CollectionRun
+    {
+        [$run] = $this->findOrCreateRun($target, $sourceType);
+        return $run;
     }
 
     /**
@@ -85,10 +124,10 @@ class CollectionService
      */
     public function queueRun(CollectionTarget $target, string $sourceType, array $options = []): CollectionRun
     {
-        $run = $this->createRun($target, $sourceType);
+        [$run, $wasCreated] = $this->findOrCreateRun($target, $sourceType);
 
         // Only dispatch if the run was newly created and pending in queue
-        if ($run->status === 'pending' && $run->phase === 'queued') {
+        if ($wasCreated && $run->status === 'pending' && $run->phase === 'queued') {
             if ($sourceType === 'google_maps') {
                 CollectGoogleMapsJob::dispatch($run, $options);
             } else {
