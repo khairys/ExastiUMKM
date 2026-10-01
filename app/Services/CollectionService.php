@@ -158,14 +158,24 @@ class CollectionService
             'error_message' => null,
         ]);
 
-        $maxItems = $options['max_items'] ?? config('collection.defaults.max_items', 2);
+        $maxItems = $options['max_items'] ?? null;
         $maxOpinions = $options['max_opinions'] ?? config('collection.defaults.max_opinions', 5);
 
         try {
             if ($sourceType === 'google_maps') {
-                $this->executeGoogleMapsRun($run, $target, $maxItems, $maxOpinions);
+                $this->executeGoogleMapsRun(
+                    $run,
+                    $target,
+                    $maxItems ? (int) $maxItems : (int) config('collection.defaults.max_items', 2),
+                    $maxOpinions
+                );
             } else {
-                $this->executeYouTubeRun($run, $target, $maxItems, $maxOpinions);
+                $this->executeYouTubeRun(
+                    $run,
+                    $target,
+                    $maxItems ? (int) $maxItems : (int) config('collection.youtube.max_selected_videos', 12),
+                    $maxOpinions
+                );
             }
 
             $run->update([
@@ -455,6 +465,9 @@ class CollectionService
                 'items_relevant' => $videoRelevant,
                 'channel_name' => $video['metadata']['channel_name'] ?? null,
                 'published_at' => $video['metadata']['published_at'] ?? null,
+                'view_count' => $video['metadata']['view_count'] ?? null,
+                'comment_count' => $video['metadata']['comment_count'] ?? null,
+                'candidate_score' => $video['candidate_score'] ?? ($video['metadata']['candidate_score'] ?? null),
             ];
 
             // Update run counters and explored sources progressively per video
@@ -488,6 +501,8 @@ class CollectionService
             }
         }
 
+        $totalSelected = $result['total_videos'] ?? count($sourcesExplored);
+
         $run->update([
             'items_found' => $counters['found'],
             'items_saved' => $counters['saved'],
@@ -495,6 +510,13 @@ class CollectionService
             'items_relevant' => $counters['relevant'],
             'items_irrelevant' => $counters['irrelevant'],
             'items_uncertain' => $counters['uncertain'],
+            'progress_current' => $totalSelected,
+            'progress_total' => $totalSelected,
+            'metadata' => array_merge($run->metadata ?? [], [
+                'sources' => $sourcesExplored,
+                'candidates_found' => $result['candidates_found'] ?? null,
+                'candidates_selected' => $result['candidates_selected'] ?? $totalSelected,
+            ]),
         ]);
     }
 

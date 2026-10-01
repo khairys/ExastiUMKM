@@ -8,7 +8,7 @@ return [
     ],
 
     'limits' => [
-        'max_items' => (int) env('COLLECTION_LIMIT_MAX_ITEMS', 10),
+        'max_items' => (int) env('COLLECTION_LIMIT_MAX_ITEMS', 20),
         'max_opinions' => (int) env('COLLECTION_LIMIT_MAX_OPINIONS', 100),
     ],
 
@@ -26,6 +26,9 @@ return [
 
     'youtube' => [
         'max_page_size' => 100,
+        'search_candidates_limit' => (int) env('YOUTUBE_SEARCH_CANDIDATES_LIMIT', 50),
+        'max_selected_videos' => (int) env('YOUTUBE_MAX_SELECTED_VIDEOS', 12),
+        'min_comment_count' => (int) env('YOUTUBE_MIN_COMMENT_COUNT', 1),
     ],
 
     'relevance' => [

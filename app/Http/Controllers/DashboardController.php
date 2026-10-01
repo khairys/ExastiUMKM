@@ -146,7 +146,7 @@ class DashboardController extends Controller
             'location' => 'nullable|string|max:255',
             'sources' => 'nullable|array',
             'sources.*' => 'in:google_maps,youtube',
-            'max_items' => 'nullable|integer|min:1|max:10',
+            'max_items' => 'nullable|integer|min:1|max:20',
             'max_opinions' => 'nullable|integer|min:1|max:50',
         ]);
 

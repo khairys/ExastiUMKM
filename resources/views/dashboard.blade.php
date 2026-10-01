@@ -169,10 +169,11 @@
                         <div>
                             <label for="max_items" class="block text-[11px] font-semibold text-slate-500 mb-1">Maks Entitas / Video</label>
                             <select name="max_items" id="max_items" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-medium focus:outline-none focus:ring-2 focus:ring-emerald-500">
-                                <option value="1">1 Entitas (Cepat)</option>
-                                <option value="2" selected>2 Entitas (Rekomendasi)</option>
-                                <option value="3">3 Entitas</option>
-                                <option value="5">5 Entitas</option>
+                                <option value="5">5 Video / Entitas</option>
+                                <option value="10">10 Video / Entitas</option>
+                                <option value="12" selected>12 Video / Entitas (Rekomendasi)</option>
+                                <option value="15">15 Video / Entitas</option>
+                                <option value="20">20 Video / Entitas</option>
                             </select>
                         </div>
                         <div>
