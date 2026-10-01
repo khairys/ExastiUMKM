@@ -223,12 +223,27 @@
                             </thead>
                             <tbody class="divide-y divide-slate-100">
                                 @foreach($recentRuns as $run)
+                                    @php
+                                        $hasRunSources = !empty($run->metadata['sources']);
+                                        $sourcesCount = $hasRunSources ? count($run->metadata['sources']) : 0;
+                                    @endphp
                                     <tr class="hover:bg-slate-50/50 transition-colors">
                                         <td class="py-3 font-semibold text-slate-800">
-                                            {{ $run->target->keyword ?? '-' }}
-                                            @if(!empty($run->target->location))
-                                                <span class="text-slate-400 font-normal">({{ $run->target->location }})</span>
-                                            @endif
+                                            <div class="flex flex-col items-start gap-1">
+                                                <div>
+                                                    {{ $run->target->keyword ?? '-' }}
+                                                    @if(!empty($run->target->location))
+                                                        <span class="text-slate-400 font-normal">({{ $run->target->location }})</span>
+                                                    @endif
+                                                </div>
+                                                @if($hasRunSources)
+                                                    <button type="button" onclick="toggleRunSources({{ $run->id }})" class="inline-flex items-center gap-1 text-[10px] font-semibold text-indigo-600 hover:text-indigo-800 bg-indigo-50 hover:bg-indigo-100 px-2 py-0.5 rounded border border-indigo-200 transition-colors cursor-pointer" title="Klik untuk melihat daftar link/sumber pada run ini">
+                                                        <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path></svg>
+                                                        <span>Lihat {{ $sourcesCount }} Sumber</span>
+                                                        <svg id="arrow-run-{{ $run->id }}" class="w-2.5 h-2.5 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
+                                                    </button>
+                                                @endif
+                                            </div>
                                         </td>
                                         <td class="py-3">
                                             @if($run->source_type === 'google_maps')
@@ -273,6 +288,47 @@
                                             {{ $run->started_at ? $run->started_at->diffForHumans() : ($run->created_at ? $run->created_at->diffForHumans() : '-') }}
                                         </td>
                                     </tr>
+
+                                    @if($hasRunSources)
+                                        <tr id="run-sources-{{ $run->id }}" class="hidden bg-slate-50/90 border-b border-slate-200">
+                                            <td colspan="8" class="p-3">
+                                                <div class="space-y-2 pl-2">
+                                                    <span class="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">
+                                                        Sumber & Konten Terpantau Pada Run Ini ({{ $sourcesCount }} Entitas):
+                                                    </span>
+                                                    <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
+                                                        @foreach($run->metadata['sources'] as $src)
+                                                            @php
+                                                                $isSrcYt = ($src['source_type'] ?? '') === 'youtube';
+                                                            @endphp
+                                                            <div class="p-2.5 bg-white rounded-lg border border-slate-200 text-xs flex flex-col justify-between shadow-2xs">
+                                                                <div class="flex items-start justify-between gap-2">
+                                                                    <div class="flex items-center gap-1.5 min-w-0">
+                                                                        <span class="w-2 h-2 rounded-full {{ $isSrcYt ? 'bg-rose-500' : 'bg-teal-500' }} shrink-0"></span>
+                                                                        @if(!empty($src['url']))
+                                                                            <a href="{{ $src['url'] }}" target="_blank" rel="noopener noreferrer" class="font-semibold text-slate-800 hover:text-indigo-600 truncate hover:underline flex items-center gap-1" title="{{ $src['name'] ?? '' }}">
+                                                                                <span class="truncate">{{ $src['name'] ?? 'Entitas' }}</span>
+                                                                                <svg class="w-3 h-3 text-slate-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path></svg>
+                                                                            </a>
+                                                                        @else
+                                                                            <span class="font-semibold text-slate-800 truncate">{{ $src['name'] ?? 'Entitas' }}</span>
+                                                                        @endif
+                                                                    </div>
+                                                                </div>
+                                                                <div class="mt-1.5 flex items-center justify-between text-[11px] text-slate-500 pt-1.5 border-t border-slate-100">
+                                                                    <span class="truncate mr-2">{{ $src['channel_name'] ?? $src['address'] ?? ($isSrcYt ? 'YouTube Video' : 'Maps Location') }}</span>
+                                                                    <div class="flex items-center gap-2 font-mono shrink-0">
+                                                                        <span>{{ $src['items_found'] ?? 0 }} ulasan</span>
+                                                                        <span class="text-emerald-600 font-bold">{{ $src['items_relevant'] ?? 0 }} relevan</span>
+                                                                    </div>
+                                                                </div>
+                                                            </div>
+                                                        @endforeach
+                                                    </div>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    @endif
                                 @endforeach
                             </tbody>
                         </table>
@@ -418,6 +474,128 @@
             @endif
         </section>
 
+        <!-- Monitored Sources Section (Sumber & Konten Terpantau) -->
+        <section class="space-y-4">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                    <h2 class="text-lg font-bold text-slate-900 flex items-center gap-2">
+                        <svg class="w-5 h-5 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"></path></svg>
+                        Sumber & Konten Terpantau
+                    </h2>
+                    <p class="text-xs text-slate-500">
+                        Daftar video YouTube dan titik lokasi Google Maps yang dicari oleh sistem beserta status interaksi/komentarnya
+                    </p>
+                </div>
+                <div class="flex items-center gap-2 self-start sm:self-auto">
+                    <!-- Source filter pills -->
+                    <div class="flex items-center gap-1 p-1 bg-slate-100 rounded-lg text-xs font-semibold">
+                        <button type="button" onclick="filterSourceCards('all')" id="source-tab-all" class="px-2.5 py-1 rounded-md bg-white text-slate-900 shadow-2xs font-bold transition-all cursor-pointer">
+                            Semua ({{ $exploredSources->count() }})
+                        </button>
+                        <button type="button" onclick="filterSourceCards('google_maps')" id="source-tab-google_maps" class="px-2.5 py-1 rounded-md text-slate-600 hover:text-slate-900 transition-all cursor-pointer">
+                            Maps ({{ $exploredSources->where('source_type', 'google_maps')->count() }})
+                        </button>
+                        <button type="button" onclick="filterSourceCards('youtube')" id="source-tab-youtube" class="px-2.5 py-1 rounded-md text-slate-600 hover:text-slate-900 transition-all cursor-pointer">
+                            YouTube ({{ $exploredSources->where('source_type', 'youtube')->count() }})
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            @if($exploredSources->isEmpty())
+                <div class="bg-white rounded-2xl border border-slate-200 p-8 text-center text-slate-400">
+                    <p class="text-sm">Belum ada sumber yang dieksplorasi untuk target ini.</p>
+                </div>
+            @else
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4" id="exploredSourcesGrid">
+                    @foreach($exploredSources as $sourceItem)
+                        @php
+                            $isYt = ($sourceItem['source_type'] ?? '') === 'youtube';
+                            $foundCount = $sourceItem['items_found'] ?? 0;
+                            $relevantCount = $sourceItem['items_relevant'] ?? 0;
+                        @endphp
+                        <div class="source-card bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs hover:shadow-md transition-all flex flex-col justify-between space-y-3" data-source-type="{{ $sourceItem['source_type'] ?? '' }}">
+                            <div>
+                                <!-- Header: Platform Badge & External Link -->
+                                <div class="flex items-center justify-between gap-2 mb-2">
+                                    @if($isYt)
+                                        <span class="inline-flex items-center gap-1 text-[11px] font-bold text-rose-700 bg-rose-50 px-2 py-0.5 rounded-md border border-rose-200">
+                                            <svg class="w-3.5 h-3.5 text-rose-600" fill="currentColor" viewBox="0 0 24 24"><path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/></svg>
+                                            YouTube
+                                        </span>
+                                    @else
+                                        <span class="inline-flex items-center gap-1 text-[11px] font-bold text-teal-700 bg-teal-50 px-2 py-0.5 rounded-md border border-teal-200">
+                                            <svg class="w-3.5 h-3.5 text-teal-600" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/></svg>
+                                            Google Maps
+                                        </span>
+                                    @endif
+
+                                    @if(!empty($sourceItem['url']))
+                                        <a href="{{ $sourceItem['url'] }}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-600 hover:text-indigo-800 bg-indigo-50/70 hover:bg-indigo-100 px-2 py-0.5 rounded-md border border-indigo-200/60 transition-colors">
+                                            <span>Buka Sumber</span>
+                                            <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path></svg>
+                                        </a>
+                                    @endif
+                                </div>
+
+                                <!-- Title -->
+                                <h3 class="text-sm font-bold text-slate-800 leading-snug line-clamp-2" title="{{ $sourceItem['name'] ?? '' }}">
+                                    {{ $sourceItem['name'] ?? 'Entitas Tanpa Judul' }}
+                                </h3>
+
+                                <!-- Meta: Channel / Address / Rating -->
+                                <div class="mt-1.5 text-xs text-slate-500 space-y-0.5">
+                                    @if($isYt && !empty($sourceItem['channel_name']))
+                                        <div class="flex items-center gap-1">
+                                            <span class="text-slate-400">Channel:</span>
+                                            <span class="font-medium text-slate-700 truncate">{{ $sourceItem['channel_name'] }}</span>
+                                        </div>
+                                    @elseif(!$isYt)
+                                        @if(!empty($sourceItem['address']))
+                                            <p class="text-[11px] text-slate-500 line-clamp-1" title="{{ $sourceItem['address'] }}">
+                                                📍 {{ $sourceItem['address'] }}
+                                            </p>
+                                        @endif
+                                        @if(!empty($sourceItem['rating']))
+                                            <div class="flex items-center gap-1 text-[11px] text-amber-500 font-bold">
+                                                <span>★ {{ $sourceItem['rating'] }}</span>
+                                                <span class="text-slate-400 font-normal">/ 5</span>
+                                            </div>
+                                        @endif
+                                    @endif
+                                </div>
+                            </div>
+
+                            <!-- Footer: Comment / Review metrics -->
+                            <div class="pt-2.5 border-t border-slate-100">
+                                @if($foundCount > 0)
+                                    <div class="flex items-center justify-between text-xs">
+                                        <span class="text-slate-600 font-medium">
+                                            {{ $foundCount }} {{ $isYt ? 'Komentar' : 'Ulasan' }}
+                                        </span>
+                                        @if($relevantCount > 0)
+                                            <span class="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
+                                                ✓ {{ $relevantCount }} Relevan
+                                            </span>
+                                        @else
+                                            <span class="inline-flex items-center text-[11px] font-medium text-slate-500 bg-slate-100 px-2 py-0.5 rounded">
+                                                0 Relevan
+                                            </span>
+                                        @endif
+                                    </div>
+                                @else
+                                    <div class="flex items-center gap-1.5 text-[11px] text-slate-500 bg-slate-50 px-2 py-1 rounded border border-slate-200/60">
+                                        <span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span>
+                                        <span>0 komentar (konten tanpa ulasan/sepi)</span>
+                                    </div>
+                                @endif
+                            </div>
+                        </div>
+                    @endforeach
+                </div>
+            @endif
+        </section>
+
         <!-- Opinion Feed Section (RF-10.10: Relevansi Terverifikasi) -->
         <section class="space-y-4">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -530,16 +708,33 @@
                                     </span>
                                 </div>
 
-                                <!-- Source / Business Name -->
+                                <!-- Source / Origin Context Attribution -->
                                 @if($opinion->source)
-                                    <div class="mb-2">
-                                        @if($opinion->source->url)
-                                            <a href="{{ $opinion->source->url }}" target="_blank" rel="noopener noreferrer" class="text-xs font-semibold text-slate-600 hover:text-emerald-600 hover:underline flex items-center gap-1">
+                                    <div class="mb-3 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200/70 flex items-center justify-between gap-2 text-xs">
+                                        <div class="flex items-center gap-1.5 min-w-0">
+                                            @if($opinion->source_type === 'google_maps')
+                                                <span class="text-teal-700 font-bold shrink-0 text-[11px] flex items-center gap-1">
+                                                    <svg class="w-3 h-3 text-teal-600" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/></svg>
+                                                    Lokasi:
+                                                </span>
+                                            @else
+                                                <span class="text-rose-700 font-bold shrink-0 text-[11px] flex items-center gap-1">
+                                                    <svg class="w-3 h-3 text-rose-600" fill="currentColor" viewBox="0 0 24 24"><path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/></svg>
+                                                    Video:
+                                                </span>
+                                            @endif
+                                            <span class="font-semibold text-slate-800 truncate" title="{{ $opinion->source->name }}">
                                                 {{ $opinion->source->name }}
-                                                <svg class="w-3 h-3 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path></svg>
+                                            </span>
+                                            @if(!empty($opinion->source->metadata['channel_name']))
+                                                <span class="text-[11px] text-slate-400 shrink-0 hidden sm:inline">({{ $opinion->source->metadata['channel_name'] }})</span>
+                                            @endif
+                                        </div>
+                                        @if($opinion->source->url)
+                                            <a href="{{ $opinion->source->url }}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-600 hover:text-indigo-800 bg-white px-2 py-0.5 rounded border border-slate-200 shadow-2xs shrink-0 hover:underline">
+                                                <span>Buka</span>
+                                                <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path></svg>
                                             </a>
-                                        @else
-                                            <span class="text-xs font-semibold text-slate-600">{{ $opinion->source->name }}</span>
                                         @endif
                                     </div>
                                 @endif
@@ -796,11 +991,66 @@
                                 <span class="font-bold text-amber-700">${run.items_duplicate || 0}</span>
                             </div>
                         </div>
+                        ${run.sources && run.sources.length > 0 ? `
+                            <div class="mt-3 pt-2.5 border-t border-slate-200">
+                                <span class="text-[10px] font-bold text-slate-500 uppercase tracking-wider block mb-1">
+                                    Sumber Terdeteksi (${run.sources.length}):
+                                </span>
+                                <div class="space-y-1 max-h-36 overflow-y-auto">
+                                    ${run.sources.map(s => `
+                                        <div class="flex items-center justify-between text-[11px] bg-white p-1.5 rounded border border-slate-200/70">
+                                            <div class="flex items-center gap-1.5 truncate mr-2">
+                                                <span class="w-1.5 h-1.5 rounded-full ${s.source_type === 'google_maps' ? 'bg-teal-500' : 'bg-rose-500'} shrink-0"></span>
+                                                ${s.url ? `<a href="${s.url}" target="_blank" class="truncate font-semibold text-slate-700 hover:text-indigo-600 hover:underline">${s.name || 'Entitas'}</a>` : `<span class="truncate font-medium text-slate-700">${s.name || 'Entitas'}</span>`}
+                                            </div>
+                                            <span class="font-mono text-[10px] text-slate-500 shrink-0">${s.items_found || 0} ulasan (${s.items_relevant || 0} rel)</span>
+                                        </div>
+                                    `).join('')}
+                                </div>
+                            </div>
+                        ` : ''}
                     `;
                     pollingRunsList.appendChild(card);
                 });
             }
         });
+
+        // Global functions for inline actions
+        function toggleRunSources(runId) {
+            const row = document.getElementById(`run-sources-${runId}`);
+            const arrow = document.getElementById(`arrow-run-${runId}`);
+            if (row) {
+                row.classList.toggle('hidden');
+                if (arrow) {
+                    arrow.classList.toggle('rotate-180');
+                }
+            }
+        }
+
+        function filterSourceCards(type) {
+            const grid = document.getElementById('exploredSourcesGrid');
+            if (!grid) return;
+            const cards = grid.querySelectorAll('.source-card');
+            cards.forEach(card => {
+                if (type === 'all' || card.dataset.sourceType === type) {
+                    card.classList.remove('hidden');
+                } else {
+                    card.classList.add('hidden');
+                }
+            });
+
+            // Update tab styling
+            ['all', 'google_maps', 'youtube'].forEach(t => {
+                const tab = document.getElementById(`source-tab-${t}`);
+                if (tab) {
+                    if (t === type) {
+                        tab.className = 'px-2.5 py-1 rounded-md bg-white text-slate-900 shadow-2xs font-bold transition-all cursor-pointer';
+                    } else {
+                        tab.className = 'px-2.5 py-1 rounded-md text-slate-600 hover:text-slate-900 transition-all cursor-pointer';
+                    }
+                }
+            });
+        }
     </script>
 </body>
 </html>

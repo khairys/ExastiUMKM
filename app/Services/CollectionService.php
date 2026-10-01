@@ -217,17 +217,23 @@ class CollectionService
         $itemsSaved = 0;
         $itemsDuplicate = 0;
         $itemsRelevant = 0;
+        $sourcesExplored = [];
 
         foreach ($collectionResult['items'] as $place) {
+            $placeSaved = 0;
+            $placeSource = null;
+
             DB::transaction(function () use (
                 $place,
                 $target,
                 &$itemsFound,
                 &$itemsSaved,
                 &$itemsDuplicate,
-                &$itemsRelevant
+                &$itemsRelevant,
+                &$placeSaved,
+                &$placeSource
             ) {
-                $source = Source::updateOrCreate(
+                $placeSource = Source::updateOrCreate(
                     [
                         'source_type' => 'google_maps',
                         'external_id' => (string) $place['external_id'],
@@ -267,10 +273,10 @@ class CollectionService
 
                     Opinion::create([
                         'collection_target_id' => $target->id,
-                        'source_id' => $source->id,
+                        'source_id' => $placeSource->id,
                         'source_type' => 'google_maps',
                         'external_id' => $externalId,
-                        'source_parent_id' => (string) ($rev['source_parent_id'] ?? $source->external_id),
+                        'source_parent_id' => (string) ($rev['source_parent_id'] ?? $placeSource->external_id),
                         'author_name' => $rev['author_name'] ?? null,
                         'content' => $rev['content'],
                         'rating' => $rev['rating'] ?? null,
@@ -289,8 +295,22 @@ class CollectionService
 
                     $itemsSaved++;
                     $itemsRelevant++;
+                    $placeSaved++;
                 }
             });
+
+            $sourcesExplored[] = [
+                'source_id' => $placeSource?->id,
+                'source_type' => 'google_maps',
+                'name' => $place['name'],
+                'url' => $place['url'] ?? null,
+                'external_id' => (string) $place['external_id'],
+                'items_found' => count($place['reviews'] ?? []),
+                'items_saved' => $placeSaved,
+                'items_relevant' => $placeSaved,
+                'rating' => $place['metadata']['rating'] ?? null,
+                'address' => $place['metadata']['address'] ?? null,
+            ];
         }
 
         $run->update([
@@ -300,6 +320,9 @@ class CollectionService
             'items_relevant' => $itemsRelevant,
             'items_irrelevant' => 0,
             'items_uncertain' => 0,
+            'metadata' => array_merge($run->metadata ?? [], [
+                'sources' => $sourcesExplored,
+            ]),
         ]);
     }
 
@@ -320,11 +343,13 @@ class CollectionService
             'irrelevant' => 0,
             'uncertain' => 0,
         ];
+        $sourcesExplored = [];
 
         $processVideo = function (array $video, int $currentIndex, int $totalVideos) use (
             $run,
             $target,
-            &$counters
+            &$counters,
+            &$sourcesExplored
         ) {
             $run->update([
                 'phase' => 'persisting',
@@ -332,8 +357,12 @@ class CollectionService
                 'progress_total' => $totalVideos,
             ]);
 
-            DB::transaction(function () use ($video, $target, &$counters) {
-                $source = Source::updateOrCreate(
+            $videoSaved = 0;
+            $videoRelevant = 0;
+            $videoSource = null;
+
+            DB::transaction(function () use ($video, $target, &$counters, &$videoSaved, &$videoRelevant, &$videoSource) {
+                $videoSource = Source::updateOrCreate(
                     [
                         'source_type' => 'youtube',
                         'external_id' => (string) $video['external_id'],
@@ -371,6 +400,7 @@ class CollectionService
                     $sentiment = null;
                     if ($rel['status'] === 'relevant') {
                         $counters['relevant']++;
+                        $videoRelevant++;
                         $sentiment = $this->sentimentService->analyze($comData['content'], null);
                     } elseif ($rel['status'] === 'uncertain') {
                         $counters['uncertain']++;
@@ -389,10 +419,10 @@ class CollectionService
 
                     Opinion::create([
                         'collection_target_id' => $target->id,
-                        'source_id' => $source->id,
+                        'source_id' => $videoSource->id,
                         'source_type' => 'youtube',
                         'external_id' => $externalId,
-                        'source_parent_id' => (string) ($comData['source_parent_id'] ?? $source->external_id),
+                        'source_parent_id' => (string) ($comData['source_parent_id'] ?? $videoSource->external_id),
                         'author_name' => $comData['author_name'] ?? null,
                         'content' => $comData['content'],
                         'rating' => null,
@@ -410,10 +440,24 @@ class CollectionService
                     ]);
 
                     $counters['saved']++;
+                    $videoSaved++;
                 }
             });
 
-            // Update run counters progressively per video
+            $sourcesExplored[] = [
+                'source_id' => $videoSource?->id,
+                'source_type' => 'youtube',
+                'name' => $video['name'],
+                'url' => $video['url'] ?? null,
+                'external_id' => (string) $video['external_id'],
+                'items_found' => count($video['comments'] ?? []),
+                'items_saved' => $videoSaved,
+                'items_relevant' => $videoRelevant,
+                'channel_name' => $video['metadata']['channel_name'] ?? null,
+                'published_at' => $video['metadata']['published_at'] ?? null,
+            ];
+
+            // Update run counters and explored sources progressively per video
             $run->update([
                 'items_found' => $counters['found'],
                 'items_saved' => $counters['saved'],
@@ -422,6 +466,9 @@ class CollectionService
                 'items_irrelevant' => $counters['irrelevant'],
                 'items_uncertain' => $counters['uncertain'],
                 'phase' => ($currentIndex < $totalVideos) ? 'collecting' : 'persisting',
+                'metadata' => array_merge($run->metadata ?? [], [
+                    'sources' => $sourcesExplored,
+                ]),
             ]);
         };
 

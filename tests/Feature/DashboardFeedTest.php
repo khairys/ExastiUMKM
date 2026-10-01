@@ -229,4 +229,88 @@ class DashboardFeedTest extends TestCase
         $responseAll->assertSee('Review tentang Kopi Target 1');
         $responseAll->assertSee('Review tentang Burger Target 2');
     }
+
+    public function test_dashboard_displays_explored_sources_with_links_and_metrics(): void
+    {
+        $target = CollectionTarget::create([
+            'keyword' => 'latte art',
+            'location' => 'Semarang',
+        ]);
+
+        $run = CollectionRun::create([
+            'collection_target_id' => $target->id,
+            'source_type' => 'youtube',
+            'status' => 'success',
+            'phase' => 'completed',
+            'items_found' => 20,
+            'items_saved' => 20,
+            'items_relevant' => 1,
+            'metadata' => [
+                'sources' => [
+                    [
+                        'source_type' => 'youtube',
+                        'name' => 'Tutorial Belajar Latte Art Semarang',
+                        'url' => 'https://www.youtube.com/watch?v=test_latte_123',
+                        'external_id' => 'test_latte_123',
+                        'channel_name' => 'Barista Semarang',
+                        'items_found' => 20,
+                        'items_saved' => 20,
+                        'items_relevant' => 1,
+                    ],
+                    [
+                        'source_type' => 'youtube',
+                        'name' => 'Video Latte Art Sepi',
+                        'url' => 'https://www.youtube.com/watch?v=test_latte_empty',
+                        'external_id' => 'test_latte_empty',
+                        'channel_name' => 'Vlogger Baru',
+                        'items_found' => 0,
+                        'items_saved' => 0,
+                        'items_relevant' => 0,
+                    ],
+                ],
+            ],
+        ]);
+
+        $source = Source::create([
+            'source_type' => 'youtube',
+            'external_id' => 'test_latte_123',
+            'name' => 'Tutorial Belajar Latte Art Semarang',
+            'url' => 'https://www.youtube.com/watch?v=test_latte_123',
+            'metadata' => ['channel_name' => 'Barista Semarang'],
+        ]);
+
+        Opinion::create([
+            'collection_target_id' => $target->id,
+            'source_id' => $source->id,
+            'source_type' => 'youtube',
+            'external_id' => 'c1',
+            'content' => 'Latte art di kafe ini sangat bagus dan recommended!',
+            'author_name' => 'KopiLover',
+            'collected_at' => now(),
+            'sentiment' => 'positive',
+            'relevance_status' => 'relevant',
+        ]);
+
+        $response = $this->get(route('dashboard'));
+        $response->assertStatus(200);
+
+        // Explored Sources Section
+        $response->assertSee('Sumber & Konten Terpantau', false);
+        $response->assertSee('Tutorial Belajar Latte Art Semarang');
+        $response->assertSee('https://www.youtube.com/watch?v=test_latte_123');
+        $response->assertSee('Barista Semarang');
+        $response->assertSee('Video Latte Art Sepi');
+        $response->assertSee('0 komentar (konten tanpa ulasan/sepi)');
+
+        // Opinion Card Origin Attribution
+        $response->assertSee('Video:');
+        $response->assertSee('Latte art di kafe ini sangat bagus dan recommended!');
+
+        // Status endpoint verification
+        $statusResponse = $this->get(route('collection-runs.status', ['ids' => [$run->id]]));
+        $statusResponse->assertStatus(200);
+        $statusData = $statusResponse->json();
+        $this->assertNotEmpty($statusData['runs'][0]['sources']);
+        $this->assertEquals('Tutorial Belajar Latte Art Semarang', $statusData['runs'][0]['sources'][0]['name']);
+    }
 }

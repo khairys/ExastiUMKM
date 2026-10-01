@@ -75,10 +75,58 @@ class DashboardController extends Controller
         $indicators = $this->indicatorService->getIndicators($activeTarget?->id);
         $recentRuns = CollectionRun::with('target')->latest()->take(6)->get();
 
+        // Extract explored sources for active target (or all targets)
+        $exploredSources = collect();
+        if ($activeTarget) {
+            $runsForTarget = CollectionRun::where('collection_target_id', $activeTarget->id)->latest()->get();
+            foreach ($runsForTarget as $r) {
+                if (!empty($r->metadata['sources'])) {
+                    foreach ($r->metadata['sources'] as $s) {
+                        $exploredSources->push($s);
+                    }
+                }
+            }
+        } else {
+            $recentRunsForSources = CollectionRun::latest()->take(20)->get();
+            foreach ($recentRunsForSources as $r) {
+                if (!empty($r->metadata['sources'])) {
+                    foreach ($r->metadata['sources'] as $s) {
+                        $exploredSources->push($s);
+                    }
+                }
+            }
+        }
+
+        // Also merge sources associated with opinions (covers historical runs before metadata column)
+        $opinionsQuery = Opinion::with('source');
+        if ($activeTarget) {
+            $opinionsQuery->where('collection_target_id', $activeTarget->id);
+        }
+        $sourcesFromOpinions = $opinionsQuery->get()->pluck('source')->filter()->unique('id');
+        foreach ($sourcesFromOpinions as $s) {
+            $exploredSources->push([
+                'source_id' => $s->id,
+                'source_type' => $s->source_type,
+                'name' => $s->name,
+                'url' => $s->url,
+                'external_id' => $s->external_id,
+                'items_found' => $s->opinions()->when($activeTarget, fn($q) => $q->where('collection_target_id', $activeTarget->id))->count(),
+                'items_saved' => $s->opinions()->when($activeTarget, fn($q) => $q->where('collection_target_id', $activeTarget->id))->count(),
+                'items_relevant' => $s->opinions()->when($activeTarget, fn($q) => $q->where('collection_target_id', $activeTarget->id))->where('relevance_status', 'relevant')->count(),
+                'channel_name' => $s->metadata['channel_name'] ?? null,
+                'rating' => $s->metadata['rating'] ?? null,
+                'address' => $s->metadata['address'] ?? null,
+            ]);
+        }
+
+        // Deduplicate sources by source_type + (external_id or URL or name)
+        $exploredSources = $exploredSources->unique(fn ($s) => ($s['source_type'] ?? '') . ':' . ($s['external_id'] ?? $s['url'] ?? $s['name']))->values();
+
         return view('dashboard', [
             'opinions' => $opinions,
             'indicators' => $indicators,
             'recentRuns' => $recentRuns,
+            'exploredSources' => $exploredSources,
             'targets' => $allTargets,
             'activeTarget' => $activeTarget,
             'targetIdParam' => $targetIdParam,
@@ -165,6 +213,7 @@ class DashboardController extends Controller
             'items_irrelevant' => $r->items_irrelevant,
             'items_uncertain' => $r->items_uncertain,
             'error_message' => $r->error_message,
+            'sources' => $r->metadata['sources'] ?? [],
         ]);
 
         return response()->json(['runs' => $runs]);

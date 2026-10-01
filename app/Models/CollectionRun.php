@@ -27,6 +27,7 @@ class CollectionRun extends Model
         'started_at',
         'finished_at',
         'error_message',
+        'metadata',
     ];
 
     protected function casts(): array
@@ -42,6 +43,7 @@ class CollectionRun extends Model
             'items_relevant' => 'integer',
             'items_irrelevant' => 'integer',
             'items_uncertain' => 'integer',
+            'metadata' => 'array',
         ];
     }
 
