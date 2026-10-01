@@ -279,6 +279,7 @@
                     </div>
                 @endif
             </div>
+        </div>
 
         <!-- Target Scope & Historical Navigation Bar -->
         <div class="bg-white rounded-2xl border border-slate-200 shadow-xs p-5">
