@@ -19,13 +19,17 @@ class IndicatorService
     ];
 
     /**
-     * Compute all basic indicators exclusively on relevant opinions (RF-10.10).
+     * Compute all basic indicators exclusively on relevant opinions, optionally scoped to a target.
      *
+     * @param int|null $targetId
      * @return array
      */
-    public function getIndicators(): array
+    public function getIndicators(?int $targetId = null): array
     {
         $base = Opinion::where('relevance_status', 'relevant');
+        if ($targetId) {
+            $base->where('collection_target_id', $targetId);
+        }
 
         $totalOpinions = (clone $base)->count();
         $gmapsOpinions = (clone $base)->where('source_type', 'google_maps')->count();
@@ -36,7 +40,7 @@ class IndicatorService
         $negative = (clone $base)->where('sentiment', 'negative')->count();
         $unclassified = (clone $base)->whereNull('sentiment')->count();
 
-        $topKeywords = $this->getFrequentKeywords(8);
+        $topKeywords = $this->getFrequentKeywords(8, $targetId);
 
         return [
             'total_opinions' => $totalOpinions,
@@ -51,14 +55,20 @@ class IndicatorService
     }
 
     /**
-     * Extract frequent keywords exclusively from relevant opinions.
+     * Extract frequent keywords exclusively from relevant opinions, optionally scoped to a target.
      *
      * @param int $limit
+     * @param int|null $targetId
      * @return array array of ['word' => string, 'count' => int]
      */
-    public function getFrequentKeywords(int $limit = 8): array
+    public function getFrequentKeywords(int $limit = 8, ?int $targetId = null): array
     {
-        $contents = Opinion::where('relevance_status', 'relevant')->pluck('content');
+        $query = Opinion::where('relevance_status', 'relevant');
+        if ($targetId) {
+            $query->where('collection_target_id', $targetId);
+        }
+
+        $contents = $query->pluck('content');
         if ($contents->isEmpty()) {
             return [];
         }

@@ -227,6 +227,7 @@ class CollectionService
                     $sentiment = $this->sentimentService->analyze($rev['content'], $rev['rating'] ?? null);
 
                     Opinion::create([
+                        'collection_target_id' => $target->id,
                         'source_id' => $source->id,
                         'source_type' => 'google_maps',
                         'external_id' => $externalId,
@@ -348,6 +349,7 @@ class CollectionService
                     }
 
                     Opinion::create([
+                        'collection_target_id' => $target->id,
                         'source_id' => $source->id,
                         'source_type' => 'youtube',
                         'external_id' => $externalId,

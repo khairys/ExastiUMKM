@@ -138,12 +138,12 @@
                     @csrf
                     <div>
                         <label for="keyword" class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Kata Kunci / Keyword *</label>
-                        <input type="text" name="keyword" id="keyword" required placeholder="Contoh: Kopi, Martabak, Batik..." value="{{ old('keyword', 'kopi') }}" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent transition-all">
+                        <input type="text" name="keyword" id="keyword" required placeholder="Contoh: Kopi, Martabak, Batik, Burger..." value="{{ old('keyword', '') }}" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent transition-all">
                     </div>
 
                     <div>
                         <label for="location" class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Lokasi / Wilayah</label>
-                        <input type="text" name="location" id="location" placeholder="Contoh: Semarang, Solo, Yogyakarta..." value="{{ old('location', 'Semarang') }}" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent transition-all">
+                        <input type="text" name="location" id="location" placeholder="Contoh: Semarang, Solo, Yogyakarta (opsional)..." value="{{ old('location', '') }}" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent transition-all">
                         <p class="text-[11px] text-slate-400 mt-1">Digunakan untuk pencarian Maps & konteks relevansi YouTube.</p>
                     </div>
 
@@ -280,6 +280,61 @@
                 @endif
             </div>
 
+        <!-- Target Scope & Historical Navigation Bar -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-xs p-5">
+            <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                <div class="space-y-1">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold {{ $activeTarget ? 'bg-emerald-100 text-emerald-800 border border-emerald-200' : 'bg-slate-100 text-slate-700 border border-slate-200' }}">
+                            <span class="w-2 h-2 rounded-full {{ $activeTarget ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400' }}"></span>
+                            {{ $activeTarget ? 'Fokus Target Terakhir' : 'Semua Target (Historis)' }}
+                        </span>
+                        <h3 class="text-base font-bold text-slate-900">
+                            @if($activeTarget)
+                                {{ $activeTarget->keyword }}
+                                @if($activeTarget->location)
+                                    <span class="text-slate-500 font-normal">({{ $activeTarget->location }})</span>
+                                @endif
+                            @else
+                                Seluruh Riwayat Pencarian
+                            @endif
+                        </h3>
+                    </div>
+                    <p class="text-xs text-slate-500">
+                        @if($activeTarget)
+                            Hanya menampilkan indikator dan ulasan untuk pencarian ini. Riwayat pencarian lainnya tetap tersimpan aman di database.
+                        @else
+                            Menampilkan akumulasi data dari seluruh keyword dan wilayah yang pernah dicari.
+                        @endif
+                    </p>
+                </div>
+
+                @if($targets->isNotEmpty())
+                    <div class="flex items-center gap-2 overflow-x-auto pb-1 max-w-full">
+                        <span class="text-xs font-semibold text-slate-400 shrink-0">Beralih Target:</span>
+                        <div class="flex items-center gap-1.5 flex-nowrap">
+                            @foreach($targets as $t)
+                                @php
+                                    $isSelected = $activeTarget && $activeTarget->id === $t->id && $targetIdParam !== 'all';
+                                @endphp
+                                <a href="{{ route('dashboard', array_merge(request()->except('page'), ['target_id' => $t->id])) }}"
+                                   class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-all shrink-0 {{ $isSelected ? 'bg-emerald-600 text-white shadow-sm ring-2 ring-emerald-500/20' : 'bg-slate-100 text-slate-700 hover:bg-slate-200 hover:text-slate-900' }}">
+                                    <span>{{ $t->keyword }}</span>
+                                    @if($t->location)
+                                        <span class="{{ $isSelected ? 'text-emerald-200' : 'text-slate-400' }} text-[11px]">({{ $t->location }})</span>
+                                    @endif
+                                </a>
+                            @endforeach
+
+                            <a href="{{ route('dashboard', array_merge(request()->except('page'), ['target_id' => 'all'])) }}"
+                               class="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-semibold transition-all shrink-0 {{ $targetIdParam === 'all' ? 'bg-slate-800 text-white shadow-sm' : 'bg-slate-100 text-slate-600 hover:bg-slate-200' }}"
+                               title="Lihat seluruh riwayat target sekaligus">
+                                🌐 Semua
+                            </a>
+                        </div>
+                    </div>
+                @endif
+            </div>
         </div>
 
         <!-- Indicators Dashboard (RF-10.10: Exclusively Relevant Opinions) -->
@@ -403,6 +458,9 @@
 
                 <!-- Search within feed -->
                 <form action="{{ route('dashboard') }}" method="GET" class="flex items-center gap-2">
+                    @if(request('target_id'))
+                        <input type="hidden" name="target_id" value="{{ request('target_id') }}">
+                    @endif
                     <input type="hidden" name="source" value="{{ $selectedSource }}">
                     <input type="hidden" name="sentiment" value="{{ $selectedSentiment }}">
                     <input type="text" name="q" placeholder="Cari isi opini / nama..." value="{{ $searchKeyword }}" class="px-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500 w-48">
@@ -457,6 +515,12 @@
                                         <span class="inline-flex items-center text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200" title="Alasan: {{ $opinion->relevance_reason }} (Skor: {{ $opinion->relevance_score }})">
                                             ✓ Relevan
                                         </span>
+
+                                        @if($opinion->target && ($activeTarget === null || $targetIdParam === 'all'))
+                                            <span class="inline-flex items-center text-[10px] font-semibold text-indigo-700 bg-indigo-50 px-1.5 py-0.5 rounded border border-indigo-200">
+                                                🎯 {{ $opinion->target->keyword }}
+                                            </span>
+                                        @endif
                                     </div>
 
                                     <!-- Published At -->
@@ -576,6 +640,7 @@
 
                     const payload = await response.json();
                     const runs = payload.runs || [];
+                    const targetId = payload.target_id || null;
 
                     if (runs.length === 0) {
                         alert('Tidak ada source yang dipilih.');
@@ -592,7 +657,7 @@
 
                     // 3. Start Polling Loop (Section 85)
                     const runIds = runs.map(r => r.id);
-                    pollRuns(runIds);
+                    pollRuns(runIds, targetId);
 
                 } catch (error) {
                     console.error('Fetch error:', error);
@@ -610,7 +675,7 @@
                 `;
             }
 
-            async function pollRuns(runIds) {
+            async function pollRuns(runIds, targetId) {
                 const params = new URLSearchParams();
                 runIds.forEach(id => params.append('ids[]', id));
 
@@ -620,7 +685,7 @@
                     });
 
                     if (!response.ok) {
-                        setTimeout(() => pollRuns(runIds), 2000);
+                        setTimeout(() => pollRuns(runIds, targetId), 2000);
                         return;
                     }
 
@@ -632,7 +697,7 @@
                     const hasUnfinished = runs.some(r => !['success', 'failed'].includes(r.status));
 
                     if (hasUnfinished) {
-                        setTimeout(() => pollRuns(runIds), 2000);
+                        setTimeout(() => pollRuns(runIds, targetId), 2000);
                     } else {
                         // All finished!
                         pollingTitle.textContent = 'Semua Pekerjaan Selesai! Memperbarui Halaman...';
@@ -640,12 +705,16 @@
                         pollingStatusBadge.textContent = 'Selesai';
 
                         setTimeout(() => {
-                            window.location.reload();
+                            if (targetId) {
+                                window.location.href = `/?target_id=${targetId}`;
+                            } else {
+                                window.location.href = '/';
+                            }
                         }, 1500);
                     }
                 } catch (err) {
                     console.warn('Polling error, retrying in 2s...', err);
-                    setTimeout(() => pollRuns(runIds), 2000);
+                    setTimeout(() => pollRuns(runIds, targetId), 2000);
                 }
             }
 

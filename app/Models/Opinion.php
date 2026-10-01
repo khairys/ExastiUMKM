@@ -11,6 +11,7 @@ class Opinion extends Model
     use HasFactory;
 
     protected $fillable = [
+        'collection_target_id',
         'source_id',
         'source_type',
         'external_id',
@@ -56,5 +57,10 @@ class Opinion extends Model
     public function source(): BelongsTo
     {
         return $this->belongsTo(Source::class);
+    }
+
+    public function target(): BelongsTo
+    {
+        return $this->belongsTo(CollectionTarget::class, 'collection_target_id');
     }
 }

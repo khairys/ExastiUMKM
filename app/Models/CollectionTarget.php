@@ -19,4 +19,9 @@ class CollectionTarget extends Model
     {
         return $this->hasMany(CollectionRun::class);
     }
+
+    public function opinions(): HasMany
+    {
+        return $this->hasMany(Opinion::class, 'collection_target_id');
+    }
 }

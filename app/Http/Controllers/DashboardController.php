@@ -24,17 +24,36 @@ class DashboardController extends Controller
     ) {}
 
     /**
-     * Main dashboard view: Form + Indicators + Relevant Opinion Feed (RF-10.10)
+     * Main dashboard view: Form + Indicators + Relevant Opinion Feed scoped to Active Target.
      */
     public function index(Request $request): View
     {
         $selectedSource = $request->query('source', 'all');
         $selectedSentiment = $request->query('sentiment', 'all');
         $searchKeyword = $request->query('q', '');
+        $targetIdParam = $request->query('target_id');
 
-        // Feed only includes relevant opinions as defined in RF-10.10 (Section 51 & 80)
-        $query = Opinion::with('source')
+        $allTargets = CollectionTarget::orderByDesc('updated_at')->orderByDesc('id')->get();
+
+        // Determine active target:
+        // - 'all': Show all historical data
+        // - specific ID: Show data for that specific target
+        // - default (null): Automatically focus on the latest searched target
+        $activeTarget = null;
+        if ($targetIdParam === 'all') {
+            $activeTarget = null;
+        } elseif (!empty($targetIdParam)) {
+            $activeTarget = CollectionTarget::find($targetIdParam);
+        } else {
+            $activeTarget = CollectionTarget::orderByDesc('updated_at')->orderByDesc('id')->first();
+        }
+
+        $query = Opinion::with(['source', 'target'])
             ->where('relevance_status', 'relevant');
+
+        if ($activeTarget) {
+            $query->where('collection_target_id', $activeTarget->id);
+        }
 
         if ($selectedSource !== 'all' && in_array($selectedSource, ['google_maps', 'youtube'], true)) {
             $query->where('source_type', $selectedSource);
@@ -53,15 +72,16 @@ class DashboardController extends Controller
 
         $opinions = $query->orderByRaw('COALESCE(published_at, created_at) DESC')->paginate(20)->withQueryString();
 
-        $indicators = $this->indicatorService->getIndicators();
+        $indicators = $this->indicatorService->getIndicators($activeTarget?->id);
         $recentRuns = CollectionRun::with('target')->latest()->take(6)->get();
-        $targets = CollectionTarget::latest()->take(5)->get();
 
         return view('dashboard', [
             'opinions' => $opinions,
             'indicators' => $indicators,
             'recentRuns' => $recentRuns,
-            'targets' => $targets,
+            'targets' => $allTargets,
+            'activeTarget' => $activeTarget,
+            'targetIdParam' => $targetIdParam,
             'selectedSource' => $selectedSource,
             'selectedSentiment' => $selectedSentiment,
             'searchKeyword' => $searchKeyword,
@@ -69,7 +89,7 @@ class DashboardController extends Controller
     }
 
     /**
-     * Dispatch a new async collection run (RF-10.1 & RF-10.4)
+     * Dispatch a new async collection run and return target_id
      */
     public function collect(Request $request): JsonResponse|RedirectResponse
     {
@@ -87,6 +107,9 @@ class DashboardController extends Controller
             'location' => !empty($validated['location']) ? trim($validated['location']) : null,
         ]);
 
+        // Touch updated_at so it becomes the latest searched target
+        $target->touch();
+
         $sourcesToRun = $validated['sources'] ?? ['google_maps', 'youtube'];
         $maxItems = (int) ($validated['max_items'] ?? config('collection.defaults.max_items', 2));
         $maxOpinions = (int) ($validated['max_opinions'] ?? config('collection.defaults.max_opinions', 5));
@@ -103,6 +126,7 @@ class DashboardController extends Controller
         if ($request->expectsJson() || $request->wantsJson() || $request->ajax()) {
             return response()->json([
                 'message' => 'Collection berhasil dimasukkan ke queue.',
+                'target_id' => $target->id,
                 'runs' => collect($runs)->map(fn ($r) => [
                     'id' => $r->id,
                     'source_type' => $r->source_type,
@@ -114,12 +138,11 @@ class DashboardController extends Controller
             ], 202);
         }
 
-        return redirect()->route('dashboard')->with('success', 'Collection berhasil dimasukkan ke queue.');
+        return redirect()->route('dashboard', ['target_id' => $target->id])->with('success', 'Collection berhasil dimasukkan ke queue.');
     }
 
     /**
-     * Internal status polling endpoint (RF-10.5, Section 25, 78, 117).
-     * Only queries database without calling external APIs.
+     * Internal status polling endpoint.
      */
     public function status(Request $request): JsonResponse
     {
@@ -148,7 +171,7 @@ class DashboardController extends Controller
     }
 
     /**
-     * Reprocess sentiment on all existing relevant opinions (RF-10.10)
+     * Reprocess sentiment on all existing relevant opinions.
      */
     public function reprocessSentiment(): RedirectResponse
     {
@@ -157,7 +180,7 @@ class DashboardController extends Controller
     }
 
     /**
-     * Reprocess relevance classification for existing YouTube opinions (Section 96)
+     * Reprocess relevance classification for existing YouTube opinions.
      */
     public function reprocessRelevance(): RedirectResponse
     {

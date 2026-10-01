@@ -162,4 +162,71 @@ class DashboardFeedTest extends TestCase
 
         $this->assertEquals('positive', $opinion->fresh()->sentiment);
     }
+
+    public function test_dashboard_form_inputs_have_no_default_values(): void
+    {
+        $response = $this->get(route('dashboard'));
+        $response->assertStatus(200);
+
+        // Verify inputs start with empty values, not hardcoded defaults
+        $response->assertSee('name="keyword" id="keyword" required placeholder="Contoh: Kopi, Martabak, Batik, Burger..." value=""', false);
+        $response->assertSee('name="location" id="location" placeholder="Contoh: Semarang, Solo, Yogyakarta (opsional)..." value=""', false);
+    }
+
+    public function test_dashboard_scopes_to_latest_target_and_hides_past_targets(): void
+    {
+        $target1 = CollectionTarget::create([
+            'keyword' => 'kopi',
+            'location' => 'Semarang',
+        ]);
+
+        $target2 = CollectionTarget::create([
+            'keyword' => 'burger',
+            'location' => 'Semarang',
+        ]);
+
+        $source = Source::create([
+            'source_type' => 'google_maps',
+            'external_id' => 'src_test',
+            'name' => 'Resto Test',
+        ]);
+
+        Opinion::create([
+            'collection_target_id' => $target1->id,
+            'source_id' => $source->id,
+            'source_type' => 'google_maps',
+            'external_id' => 'op_kopi_1',
+            'content' => 'Review tentang Kopi Target 1',
+            'collected_at' => now(),
+            'relevance_status' => 'relevant',
+        ]);
+
+        Opinion::create([
+            'collection_target_id' => $target2->id,
+            'source_id' => $source->id,
+            'source_type' => 'google_maps',
+            'external_id' => 'op_burger_1',
+            'content' => 'Review tentang Burger Target 2',
+            'collected_at' => now(),
+            'relevance_status' => 'relevant',
+        ]);
+
+        // 1. By default, only latest target (target2 - burger) is shown; target1 is hidden
+        $responseDefault = $this->get(route('dashboard'));
+        $responseDefault->assertStatus(200);
+        $responseDefault->assertSee('Review tentang Burger Target 2');
+        $responseDefault->assertDontSee('Review tentang Kopi Target 1');
+
+        // 2. Can switch to target1 explicitly
+        $responseTarget1 = $this->get(route('dashboard', ['target_id' => $target1->id]));
+        $responseTarget1->assertStatus(200);
+        $responseTarget1->assertSee('Review tentang Kopi Target 1');
+        $responseTarget1->assertDontSee('Review tentang Burger Target 2');
+
+        // 3. Can view all targets with target_id=all
+        $responseAll = $this->get(route('dashboard', ['target_id' => 'all']));
+        $responseAll->assertStatus(200);
+        $responseAll->assertSee('Review tentang Kopi Target 1');
+        $responseAll->assertSee('Review tentang Burger Target 2');
+    }
 }
