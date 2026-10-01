@@ -19,20 +19,22 @@ class IndicatorService
     ];
 
     /**
-     * Compute all basic indicators
+     * Compute all basic indicators exclusively on relevant opinions (RF-10.10).
      *
      * @return array
      */
     public function getIndicators(): array
     {
-        $totalOpinions = Opinion::count();
-        $gmapsOpinions = Opinion::where('source_type', 'google_maps')->count();
-        $youtubeOpinions = Opinion::where('source_type', 'youtube')->count();
+        $base = Opinion::where('relevance_status', 'relevant');
 
-        $positive = Opinion::where('sentiment', 'positive')->count();
-        $neutral = Opinion::where('sentiment', 'neutral')->count();
-        $negative = Opinion::where('sentiment', 'negative')->count();
-        $unclassified = Opinion::whereNull('sentiment')->count();
+        $totalOpinions = (clone $base)->count();
+        $gmapsOpinions = (clone $base)->where('source_type', 'google_maps')->count();
+        $youtubeOpinions = (clone $base)->where('source_type', 'youtube')->count();
+
+        $positive = (clone $base)->where('sentiment', 'positive')->count();
+        $neutral = (clone $base)->where('sentiment', 'neutral')->count();
+        $negative = (clone $base)->where('sentiment', 'negative')->count();
+        $unclassified = (clone $base)->whereNull('sentiment')->count();
 
         $topKeywords = $this->getFrequentKeywords(8);
 
@@ -49,14 +51,14 @@ class IndicatorService
     }
 
     /**
-     * Extract frequent keywords from opinion contents
+     * Extract frequent keywords exclusively from relevant opinions.
      *
      * @param int $limit
      * @return array array of ['word' => string, 'count' => int]
      */
     public function getFrequentKeywords(int $limit = 8): array
     {
-        $contents = Opinion::pluck('content');
+        $contents = Opinion::where('relevance_status', 'relevant')->pluck('content');
         if ($contents->isEmpty()) {
             return [];
         }
@@ -71,7 +73,7 @@ class IndicatorService
                 if (mb_strlen($word) < 3) {
                     continue;
                 }
-                if (in_array($word, $this->stopWords)) {
+                if (in_array($word, $this->stopWords, true)) {
                     continue;
                 }
 

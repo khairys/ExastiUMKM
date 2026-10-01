@@ -356,17 +356,23 @@ Arsitektur:
 ```text
 HTTP Request
     ↓
-Create CollectionRun
+Create CollectionRun (pending/queued)
     ↓
 Dispatch Job
     ↓
-Worker
+Return HTTP 202 Accepted
     ↓
-External API
+Worker (queue:work)
     ↓
-Normalize
+External API (Google Maps Apify / YouTube)
     ↓
-Database
+Normalize & Deduplicate
+    ↓
+Relevance Classification (YouTube: rule_based, Maps: source_native)
+    ↓
+Sentiment Analysis (hanya untuk opini relevan)
+    ↓
+Database Persistence
 ```
 
 Development worker:
@@ -375,7 +381,10 @@ Development worker:
 php artisan queue:work
 ```
 
-Jika repository menggunakan queue driver tertentu, ikuti konfigurasi repository.
+> **Aturan Wajib:**
+> HTTP controller tidak boleh mengeksekusi collection langsung.
+> Collection harus: create run → dispatch → worker.
+> Polling frontend hanya membaca status internal database (`GET /collection-runs/status`).
 
 ---
 

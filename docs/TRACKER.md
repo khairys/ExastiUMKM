@@ -1254,3 +1254,25 @@ Polish
 Jika waktu terbatas, prioritaskan alur data end-to-end daripada fitur tambahan.
 
 MVP harus membuktikan bahwa sistem benar-benar dapat mengumpulkan, menyimpan, dan memantau opini publik dari Google Maps dan YouTube.
+
+---
+
+# 32. RF-10 — Async Collection, Progressive Processing & YouTube Relevance (DONE)
+
+### Status: DONE (Verified with 29 automated tests, 159 assertions)
+
+```text
+[x] RF-10.1 Database Schema (collection_runs: phase, progress, counters; opinions: relevance fields)
+[x] RF-10.2 CollectionService Refactor (createRun, queueRun, executeRun, active run protection)
+[x] RF-10.3 Queue Jobs Refactor (CollectGoogleMapsJob, CollectYouTubeJob with timeout, backoff, failed hook)
+[x] RF-10.4 DashboardController Async Collect (HTTP 202 JSON response with run IDs)
+[x] RF-10.5 Status Endpoint (GET /collection-runs/status?ids[]=...)
+[x] RF-10.6 Dashboard UI Polling (Fetch submit, dynamic progress cards, 2s polling interval)
+[x] RF-10.7 YouTube Progressive Persistence (Per-video callback processing and progressive DB commit)
+[x] RF-10.8 RelevanceService (Rule-based scoring, product attribute matching, creator/video noise penalties)
+[x] RF-10.9 Pipeline Integration (Normalize -> Deduplicate -> Relevance -> Sentiment for relevant only)
+[x] RF-10.10 Indicators & Feed (Exclusively query where relevance_status = 'relevant')
+[x] RF-10.11 Queue Configuration (config/collection.php, DB_QUEUE_RETRY_AFTER=960)
+[x] RF-10.12 Automated Tests Suite (RelevanceServiceTest, AsyncCollectionTest, CollectionIntegrationTest, DashboardFeedTest)
+```
+

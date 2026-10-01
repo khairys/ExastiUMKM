@@ -14,10 +14,16 @@ class CollectionRun extends Model
         'collection_target_id',
         'source_type',
         'status',
+        'phase',
         'external_run_id',
         'items_found',
         'items_saved',
         'items_duplicate',
+        'progress_current',
+        'progress_total',
+        'items_relevant',
+        'items_irrelevant',
+        'items_uncertain',
         'started_at',
         'finished_at',
         'error_message',
@@ -31,6 +37,11 @@ class CollectionRun extends Model
             'items_found' => 'integer',
             'items_saved' => 'integer',
             'items_duplicate' => 'integer',
+            'progress_current' => 'integer',
+            'progress_total' => 'integer',
+            'items_relevant' => 'integer',
+            'items_irrelevant' => 'integer',
+            'items_uncertain' => 'integer',
         ];
     }
 

@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Jobs\CollectGoogleMapsJob;
+use App\Jobs\CollectYouTubeJob;
 use App\Models\CollectionRun;
 use App\Models\CollectionTarget;
 use App\Models\Opinion;
@@ -10,163 +12,425 @@ use Carbon\Carbon;
 use Exception;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Throwable;
 
 class CollectionService
 {
     protected GoogleMapsService $googleMapsService;
     protected YouTubeService $youtubeService;
+    protected RelevanceService $relevanceService;
+    protected SentimentService $sentimentService;
 
     public function __construct(
         ?GoogleMapsService $googleMapsService = null,
-        ?YouTubeService $youtubeService = null
+        ?YouTubeService $youtubeService = null,
+        ?RelevanceService $relevanceService = null,
+        ?SentimentService $sentimentService = null
     ) {
         $this->googleMapsService = $googleMapsService ?: app(GoogleMapsService::class);
         $this->youtubeService = $youtubeService ?: app(YouTubeService::class);
+        $this->relevanceService = $relevanceService ?: app(RelevanceService::class);
+        $this->sentimentService = $sentimentService ?: app(SentimentService::class);
     }
 
     /**
-     * Execute collection for a specific target and source type
+     * Create a pending collection run or return existing active run (RF-10.2 & Active Run Protection).
      *
      * @param CollectionTarget $target
-     * @param string $sourceType 'google_maps' | 'youtube'
-     * @param array $options ['max_items' => int, 'max_opinions' => int]
+     * @param string $sourceType
      * @return CollectionRun
+     * @throws Exception
      */
-    public function execute(CollectionTarget $target, string $sourceType, array $options = []): CollectionRun
+    public function createRun(CollectionTarget $target, string $sourceType): CollectionRun
     {
-        if (!in_array($sourceType, ['google_maps', 'youtube'])) {
+        if (!in_array($sourceType, ['google_maps', 'youtube'], true)) {
             throw new Exception("Source type tidak valid: {$sourceType}");
         }
 
-        // 1. Create collection run with pending status
-        $run = CollectionRun::create([
+        // Active run protection: prevent multiple active runs for same target & source
+        $activeRun = CollectionRun::where('collection_target_id', $target->id)
+            ->where('source_type', $sourceType)
+            ->whereIn('status', ['pending', 'running'])
+            ->first();
+
+        if ($activeRun) {
+            return $activeRun;
+        }
+
+        return CollectionRun::create([
             'collection_target_id' => $target->id,
             'source_type' => $sourceType,
             'status' => 'pending',
-            'started_at' => now(),
+            'phase' => 'queued',
+            'progress_current' => 0,
+            'progress_total' => null,
             'items_found' => 0,
             'items_saved' => 0,
             'items_duplicate' => 0,
+            'items_relevant' => 0,
+            'items_irrelevant' => 0,
+            'items_uncertain' => 0,
+            'started_at' => null,
+            'finished_at' => null,
+        ]);
+    }
+
+    /**
+     * Create collection run and dispatch to queue worker without waiting (RF-10.1 & RF-10.2).
+     *
+     * @param CollectionTarget $target
+     * @param string $sourceType
+     * @param array $options
+     * @return CollectionRun
+     */
+    public function queueRun(CollectionTarget $target, string $sourceType, array $options = []): CollectionRun
+    {
+        $run = $this->createRun($target, $sourceType);
+
+        // Only dispatch if the run was newly created and pending in queue
+        if ($run->status === 'pending' && $run->phase === 'queued') {
+            if ($sourceType === 'google_maps') {
+                CollectGoogleMapsJob::dispatch($run, $options);
+            } else {
+                CollectYouTubeJob::dispatch($run, $options);
+            }
+        }
+
+        return $run;
+    }
+
+    /**
+     * Execute collection run (invoked by queue worker or synchronous test execution).
+     *
+     * @param CollectionRun $run
+     * @param array $options
+     * @return CollectionRun
+     * @throws Throwable
+     */
+    public function executeRun(CollectionRun $run, array $options = []): CollectionRun
+    {
+        $target = $run->target;
+        $sourceType = $run->source_type;
+
+        $run->update([
+            'status' => 'running',
+            'phase' => 'collecting',
+            'started_at' => now(),
+            'error_message' => null,
         ]);
 
-        // 2. Mark as running
-        $run->update(['status' => 'running']);
-
-        $maxItems = $options['max_items'] ?? 3;
-        $maxOpinions = $options['max_opinions'] ?? 10;
+        $maxItems = $options['max_items'] ?? config('collection.defaults.max_items', 2);
+        $maxOpinions = $options['max_opinions'] ?? config('collection.defaults.max_opinions', 5);
 
         try {
             if ($sourceType === 'google_maps') {
-                $collectionResult = $this->googleMapsService->collect(
-                    keyword: $target->keyword,
-                    location: $target->location,
-                    maxPlaces: $maxItems,
-                    maxReviews: $maxOpinions,
-                    onRunStarted: function (string $runId) use ($run) {
-                        $run->update(['external_run_id' => $runId]);
-                    }
-                );
+                $this->executeGoogleMapsRun($run, $target, $maxItems, $maxOpinions);
             } else {
-                $collectionResult = $this->youtubeService->collect(
-                    keyword: $target->keyword,
-                    location: $target->location,
-                    maxVideos: $maxItems,
-                    maxCommentsPerVideo: $maxOpinions
-                );
+                $this->executeYouTubeRun($run, $target, $maxItems, $maxOpinions);
             }
 
-            if (!empty($collectionResult['external_run_id']) && !$run->external_run_id) {
-                $run->update(['external_run_id' => $collectionResult['external_run_id']]);
-            }
-
-            // 3. Process normalization and deduplication
-            $itemsFound = 0;
-            $itemsSaved = 0;
-            $itemsDuplicate = 0;
-
-            DB::transaction(function () use (
-                $sourceType,
-                $collectionResult,
-                &$itemsFound,
-                &$itemsSaved,
-                &$itemsDuplicate
-            ) {
-                foreach ($collectionResult['items'] as $sourceData) {
-                    $source = Source::updateOrCreate(
-                        [
-                            'source_type' => $sourceType,
-                            'external_id' => (string)$sourceData['external_id'],
-                        ],
-                        [
-                            'name' => $sourceData['name'],
-                            'url' => $sourceData['url'] ?? null,
-                            'metadata' => $sourceData['metadata'] ?? null,
-                        ]
-                    );
-
-                    $opinions = $sourceData['reviews'] ?? $sourceData['comments'] ?? [];
-                    foreach ($opinions as $opData) {
-                        $itemsFound++;
-
-                        $externalId = (string)$opData['external_id'];
-                        $existing = Opinion::where('source_type', $sourceType)
-                            ->where('external_id', $externalId)
-                            ->first();
-
-                        if ($existing) {
-                            $itemsDuplicate++;
-                            continue;
-                        }
-
-                        // Parse published_at
-                        $publishedAt = null;
-                        if (!empty($opData['published_at'])) {
-                            try {
-                                $publishedAt = Carbon::parse($opData['published_at']);
-                            } catch (\Throwable $e) {
-                                $publishedAt = null;
-                            }
-                        }
-
-                        Opinion::create([
-                            'source_id' => $source->id,
-                            'source_type' => $sourceType,
-                            'external_id' => $externalId,
-                            'source_parent_id' => (string)($opData['source_parent_id'] ?? $source->external_id),
-                            'author_name' => $opData['author_name'] ?? null,
-                            'content' => $opData['content'],
-                            'rating' => $opData['rating'] ?? null,
-                            'published_at' => $publishedAt,
-                            'collected_at' => now(),
-                            'sentiment' => null, // Sentiment processed in later phase
-                            'metadata' => $opData['metadata'] ?? null,
-                        ]);
-
-                        $itemsSaved++;
-                    }
-                }
-            });
-
-            // 4. Mark success (empty result is also success)
             $run->update([
                 'status' => 'success',
-                'items_found' => $itemsFound,
-                'items_saved' => $itemsSaved,
-                'items_duplicate' => $itemsDuplicate,
+                'phase' => 'completed',
                 'finished_at' => now(),
             ]);
 
             return $run->fresh();
 
-        } catch (Exception $e) {
-            Log::error("Collection run #{$run->id} failed: " . $e->getMessage());
+        } catch (Throwable $e) {
+            Log::error("Collection run #{$run->id} failed: {$e->getMessage()}");
 
+            // Update intermediate error state; final failure is handled if queue exhausts retries
             $run->update([
-                'status' => 'failed',
                 'error_message' => $e->getMessage(),
-                'finished_at' => now(),
             ]);
 
+            throw $e;
+        }
+    }
+
+    /**
+     * Execute Google Maps collection pipeline.
+     */
+    protected function executeGoogleMapsRun(
+        CollectionRun $run,
+        CollectionTarget $target,
+        int $maxItems,
+        int $maxOpinions
+    ): void {
+        $collectionResult = $this->googleMapsService->collect(
+            keyword: $target->keyword,
+            location: $target->location,
+            maxPlaces: $maxItems,
+            maxReviews: $maxOpinions,
+            onRunStarted: function (string $runId) use ($run) {
+                $run->update(['external_run_id' => $runId]);
+            }
+        );
+
+        if (!empty($collectionResult['external_run_id']) && !$run->external_run_id) {
+            $run->update(['external_run_id' => $collectionResult['external_run_id']]);
+        }
+
+        $run->update(['phase' => 'persisting']);
+
+        $itemsFound = 0;
+        $itemsSaved = 0;
+        $itemsDuplicate = 0;
+        $itemsRelevant = 0;
+
+        foreach ($collectionResult['items'] as $place) {
+            DB::transaction(function () use (
+                $place,
+                $target,
+                &$itemsFound,
+                &$itemsSaved,
+                &$itemsDuplicate,
+                &$itemsRelevant
+            ) {
+                $source = Source::updateOrCreate(
+                    [
+                        'source_type' => 'google_maps',
+                        'external_id' => (string) $place['external_id'],
+                    ],
+                    [
+                        'name' => $place['name'],
+                        'url' => $place['url'] ?? null,
+                        'metadata' => $place['metadata'] ?? null,
+                    ]
+                );
+
+                $reviews = $place['reviews'] ?? [];
+                foreach ($reviews as $rev) {
+                    $itemsFound++;
+                    $externalId = (string) $rev['external_id'];
+
+                    $existing = Opinion::where('source_type', 'google_maps')
+                        ->where('external_id', $externalId)
+                        ->first();
+
+                    if ($existing) {
+                        $itemsDuplicate++;
+                        continue;
+                    }
+
+                    $publishedAt = null;
+                    if (!empty($rev['published_at'])) {
+                        try {
+                            $publishedAt = Carbon::parse($rev['published_at']);
+                        } catch (\Throwable $e) {
+                            $publishedAt = null;
+                        }
+                    }
+
+                    // Google Maps opinions are inherently relevant (source_native)
+                    $sentiment = $this->sentimentService->analyze($rev['content'], $rev['rating'] ?? null);
+
+                    Opinion::create([
+                        'source_id' => $source->id,
+                        'source_type' => 'google_maps',
+                        'external_id' => $externalId,
+                        'source_parent_id' => (string) ($rev['source_parent_id'] ?? $source->external_id),
+                        'author_name' => $rev['author_name'] ?? null,
+                        'content' => $rev['content'],
+                        'rating' => $rev['rating'] ?? null,
+                        'published_at' => $publishedAt,
+                        'collected_at' => now(),
+                        'sentiment' => $sentiment,
+                        'relevance_status' => 'relevant',
+                        'relevance_score' => 5,
+                        'relevance_method' => 'source_native',
+                        'relevance_reason' => 'google_maps_review',
+                        'metadata' => array_merge($rev['metadata'] ?? [], [
+                            'target_keyword' => $target->keyword,
+                            'target_location' => $target->location,
+                        ]),
+                    ]);
+
+                    $itemsSaved++;
+                    $itemsRelevant++;
+                }
+            });
+        }
+
+        $run->update([
+            'items_found' => $itemsFound,
+            'items_saved' => $itemsSaved,
+            'items_duplicate' => $itemsDuplicate,
+            'items_relevant' => $itemsRelevant,
+            'items_irrelevant' => 0,
+            'items_uncertain' => 0,
+        ]);
+    }
+
+    /**
+     * Execute YouTube collection pipeline with progressive persistence and relevance classification.
+     */
+    protected function executeYouTubeRun(
+        CollectionRun $run,
+        CollectionTarget $target,
+        int $maxItems,
+        int $maxOpinions
+    ): void {
+        $counters = [
+            'found' => 0,
+            'saved' => 0,
+            'duplicate' => 0,
+            'relevant' => 0,
+            'irrelevant' => 0,
+            'uncertain' => 0,
+        ];
+
+        $processVideo = function (array $video, int $currentIndex, int $totalVideos) use (
+            $run,
+            $target,
+            &$counters
+        ) {
+            $run->update([
+                'phase' => 'persisting',
+                'progress_current' => $currentIndex,
+                'progress_total' => $totalVideos,
+            ]);
+
+            DB::transaction(function () use ($video, $target, &$counters) {
+                $source = Source::updateOrCreate(
+                    [
+                        'source_type' => 'youtube',
+                        'external_id' => (string) $video['external_id'],
+                    ],
+                    [
+                        'name' => $video['name'],
+                        'url' => $video['url'] ?? null,
+                        'metadata' => $video['metadata'] ?? null,
+                    ]
+                );
+
+                $comments = $video['comments'] ?? [];
+                foreach ($comments as $comData) {
+                    $counters['found']++;
+                    $externalId = (string) $comData['external_id'];
+
+                    $existing = Opinion::where('source_type', 'youtube')
+                        ->where('external_id', $externalId)
+                        ->first();
+
+                    if ($existing) {
+                        $counters['duplicate']++;
+                        continue;
+                    }
+
+                    // Relevance Classification before Sentiment Analysis
+                    $rel = $this->relevanceService->classify(
+                        content: $comData['content'],
+                        keyword: $target->keyword,
+                        location: $target->location,
+                        videoTitle: $video['name'],
+                        videoDescription: $video['metadata']['description'] ?? null
+                    );
+
+                    $sentiment = null;
+                    if ($rel['status'] === 'relevant') {
+                        $counters['relevant']++;
+                        $sentiment = $this->sentimentService->analyze($comData['content'], null);
+                    } elseif ($rel['status'] === 'uncertain') {
+                        $counters['uncertain']++;
+                    } else {
+                        $counters['irrelevant']++;
+                    }
+
+                    $publishedAt = null;
+                    if (!empty($comData['published_at'])) {
+                        try {
+                            $publishedAt = Carbon::parse($comData['published_at']);
+                        } catch (\Throwable $e) {
+                            $publishedAt = null;
+                        }
+                    }
+
+                    Opinion::create([
+                        'source_id' => $source->id,
+                        'source_type' => 'youtube',
+                        'external_id' => $externalId,
+                        'source_parent_id' => (string) ($comData['source_parent_id'] ?? $source->external_id),
+                        'author_name' => $comData['author_name'] ?? null,
+                        'content' => $comData['content'],
+                        'rating' => null,
+                        'published_at' => $publishedAt,
+                        'collected_at' => now(),
+                        'sentiment' => $sentiment,
+                        'relevance_status' => $rel['status'],
+                        'relevance_score' => $rel['score'],
+                        'relevance_method' => $rel['method'],
+                        'relevance_reason' => $rel['reason'],
+                        'metadata' => array_merge($comData['metadata'] ?? [], [
+                            'target_keyword' => $target->keyword,
+                            'target_location' => $target->location,
+                        ]),
+                    ]);
+
+                    $counters['saved']++;
+                }
+            });
+
+            // Update run counters progressively per video
+            $run->update([
+                'items_found' => $counters['found'],
+                'items_saved' => $counters['saved'],
+                'items_duplicate' => $counters['duplicate'],
+                'items_relevant' => $counters['relevant'],
+                'items_irrelevant' => $counters['irrelevant'],
+                'items_uncertain' => $counters['uncertain'],
+                'phase' => ($currentIndex < $totalVideos) ? 'collecting' : 'persisting',
+            ]);
+        };
+
+        $result = $this->youtubeService->collect(
+            keyword: $target->keyword,
+            location: $target->location,
+            maxVideos: $maxItems,
+            maxCommentsPerVideo: $maxOpinions,
+            onVideoCollected: $processVideo
+        );
+
+        // Fallback for mocks/tests that return items array without triggering onVideoCollected callback
+        if ($counters['found'] === 0 && !empty($result['items'])) {
+            $total = count($result['items']);
+            foreach ($result['items'] as $idx => $video) {
+                $processVideo($video, $idx + 1, $total);
+            }
+        }
+
+        $run->update([
+            'items_found' => $counters['found'],
+            'items_saved' => $counters['saved'],
+            'items_duplicate' => $counters['duplicate'],
+            'items_relevant' => $counters['relevant'],
+            'items_irrelevant' => $counters['irrelevant'],
+            'items_uncertain' => $counters['uncertain'],
+        ]);
+    }
+
+    /**
+     * Backward-compatible synchronous execute helper.
+     *
+     * @param CollectionTarget $target
+     * @param string $sourceType
+     * @param array $options
+     * @return CollectionRun
+     * @throws Throwable
+     */
+    public function execute(CollectionTarget $target, string $sourceType, array $options = []): CollectionRun
+    {
+        $run = $this->createRun($target, $sourceType);
+        try {
+            return $this->executeRun($run, $options);
+        } catch (\Throwable $e) {
+            $run->update([
+                'status' => 'failed',
+                'phase' => 'failed',
+                'finished_at' => now(),
+                'error_message' => $e->getMessage(),
+            ]);
             return $run->fresh();
         }
     }

@@ -54,24 +54,23 @@ Kemudian sistem melakukan:
 ```text
 Keyword + Lokasi
        ↓
-   Data Collection
+ Submit Form → HTTP 202 Accepted
        ↓
- ┌───────────────┐
- │ Google Maps   │
- │ YouTube       │
- └───────────────┘
+ Queue Jobs (Database Queue)
        ↓
- Normalization
+ Worker Execution (Google Maps & YouTube)
        ↓
- Deduplication
+ Normalization & Deduplication
        ↓
-    MySQL
+ Relevance Filtering (YouTube rule-based, Maps source_native)
        ↓
- Timeline / Feed
+ Sentiment Analysis (hanya untuk opini relevan)
        ↓
- Basic Indicators
+ MySQL Persistence (Progressive per video)
        ↓
- Sentiment
+ Status Polling (GET /collection-runs/status)
+       ↓
+ Timeline / Feed & Basic Indicators (Hanya Relevan)
 ```
 
 MVP harus dapat menjalankan satu alur lengkap dari input hingga opini muncul pada feed.

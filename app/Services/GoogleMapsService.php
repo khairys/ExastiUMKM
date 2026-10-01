@@ -23,8 +23,8 @@ class GoogleMapsService
      * @param string|null $location
      * @param int $maxPlaces
      * @param int $maxReviews
-     * @param callable|null $onRunStarted callback($runId)
-     * @return array ['external_run_id' => string, 'items' => array]
+     * @param callable|null $onRunStarted callback(string $runId): void
+     * @return array{external_run_id: string, items: array}
      * @throws Exception
      */
     public function collect(
@@ -49,12 +49,15 @@ class GoogleMapsService
             'scrapePlaceDetailPage' => true,
         ];
 
-        // 1. Start the Actor run
-        $startUrl = "https://api.apify.com/v2/acts/{$this->actorId}/runs?token={$this->token}";
-        $startResponse = Http::timeout(30)->post($startUrl, $input);
+        // 1. Start the Actor run via Bearer authorization header
+        $startUrl = "https://api.apify.com/v2/acts/{$this->actorId}/runs";
+        $startResponse = Http::withToken($this->token)
+            ->timeout(30)
+            ->post($startUrl, $input);
 
         if (!$startResponse->successful()) {
-            throw new Exception("Gagal memulai Apify Actor: " . $startResponse->body());
+            $errorMsg = $startResponse->json('error.message', 'Unknown Apify error');
+            throw new Exception("Gagal memulai Apify Actor: {$errorMsg}");
         }
 
         $runData = $startResponse->json('data');
@@ -69,22 +72,37 @@ class GoogleMapsService
             $onRunStarted($runId);
         }
 
-        // 2. Poll until run finishes
+        // 2. Poll until run finishes using config timeouts
+        $pollInterval = (int) config('collection.apify.poll_interval', 5);
+        $pollTimeout = (int) config('collection.apify.poll_timeout', 600);
+        $startTime = time();
         $status = 'RUNNING';
-        $maxAttempts = 35; // ~105-140 seconds
-        $attempt = 0;
 
-        while (in_array($status, ['READY', 'RUNNING']) && $attempt < $maxAttempts) {
-            sleep(4);
-            $attempt++;
+        while (in_array($status, ['READY', 'RUNNING'], true)) {
+            if ((time() - $startTime) >= $pollTimeout) {
+                // Best-effort abort
+                try {
+                    Http::withToken($this->token)
+                        ->timeout(10)
+                        ->post("https://api.apify.com/v2/acts/{$this->actorId}/runs/{$runId}/abort");
+                } catch (\Throwable $e) {
+                    Log::warning("Gagal membatalkan Apify run {$runId} setelah timeout.");
+                }
 
-            $statusUrl = "https://api.apify.com/v2/acts/{$this->actorId}/runs/{$runId}?token={$this->token}";
-            $statusResponse = Http::timeout(15)->get($statusUrl);
+                throw new Exception("Apify run {$runId} melebihi batas waktu polling ({$pollTimeout}s).");
+            }
+
+            sleep($pollInterval);
+
+            $statusUrl = "https://api.apify.com/v2/acts/{$this->actorId}/runs/{$runId}";
+            $statusResponse = Http::withToken($this->token)
+                ->timeout(15)
+                ->get($statusUrl);
 
             if ($statusResponse->successful()) {
                 $status = $statusResponse->json('data.status', 'UNKNOWN');
             } else {
-                Log::warning("Gagal memeriksa status run {$runId}: " . $statusResponse->body());
+                Log::warning("Gagal memeriksa status run {$runId}: HTTP {$statusResponse->status()}");
             }
         }
 
@@ -93,11 +111,13 @@ class GoogleMapsService
         }
 
         // 3. Fetch dataset items
-        $datasetUrl = "https://api.apify.com/v2/datasets/{$datasetId}/items?token={$this->token}&clean=true";
-        $datasetResponse = Http::timeout(30)->get($datasetUrl);
+        $datasetUrl = "https://api.apify.com/v2/datasets/{$datasetId}/items?clean=true";
+        $datasetResponse = Http::withToken($this->token)
+            ->timeout(60)
+            ->get($datasetUrl);
 
         if (!$datasetResponse->successful()) {
-            throw new Exception("Gagal mengambil dataset {$datasetId}: " . $datasetResponse->body());
+            throw new Exception("Gagal mengambil dataset {$datasetId}: HTTP {$datasetResponse->status()}");
         }
 
         $rawItems = $datasetResponse->json();

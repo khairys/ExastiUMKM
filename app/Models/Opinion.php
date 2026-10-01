@@ -21,6 +21,10 @@ class Opinion extends Model
         'published_at',
         'collected_at',
         'sentiment',
+        'relevance_status',
+        'relevance_score',
+        'relevance_method',
+        'relevance_reason',
         'metadata',
     ];
 
@@ -30,8 +34,23 @@ class Opinion extends Model
             'rating' => 'integer',
             'published_at' => 'datetime',
             'collected_at' => 'datetime',
+            'relevance_score' => 'integer',
             'metadata' => 'array',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        static::creating(function (Opinion $opinion) {
+            if ($opinion->source_type === 'google_maps' && empty($opinion->relevance_status)) {
+                $opinion->relevance_status = 'relevant';
+                $opinion->relevance_method = $opinion->relevance_method ?: 'source_native';
+                $opinion->relevance_reason = $opinion->relevance_reason ?: 'google_maps_review';
+            }
+            if (empty($opinion->relevance_status)) {
+                $opinion->relevance_status = 'pending';
+            }
+        });
     }
 
     public function source(): BelongsTo

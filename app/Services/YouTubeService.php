@@ -17,12 +17,13 @@ class YouTubeService
     }
 
     /**
-     * Search YouTube videos and collect their comments
+     * Search YouTube videos and collect their comments progressively
      *
      * @param string $keyword
      * @param string|null $location
      * @param int $maxVideos
      * @param int $maxCommentsPerVideo
+     * @param callable|null $onVideoCollected function(array $video, int $currentIndex, int $totalVideos): void
      * @return array
      * @throws Exception
      */
@@ -30,7 +31,8 @@ class YouTubeService
         string $keyword,
         ?string $location = null,
         int $maxVideos = 3,
-        int $maxCommentsPerVideo = 10
+        int $maxCommentsPerVideo = 10,
+        ?callable $onVideoCollected = null
     ): array {
         if (empty($this->apiKey)) {
             throw new Exception("YouTube API Key (YOUTUBE_API_KEY) belum dikonfigurasi.");
@@ -38,18 +40,25 @@ class YouTubeService
 
         $searchQuery = trim($keyword . ' ' . ($location ?? ''));
         $videos = $this->searchVideos($searchQuery, $maxVideos);
+        $totalVideos = count($videos);
 
         $results = [];
-        foreach ($videos as $video) {
+        foreach ($videos as $index => $video) {
             $videoId = $video['external_id'];
             $comments = $this->getVideoComments($videoId, $maxCommentsPerVideo);
             $video['comments'] = $comments;
+
+            if ($onVideoCollected) {
+                $onVideoCollected($video, $index + 1, $totalVideos);
+            }
+
             $results[] = $video;
         }
 
         return [
             'external_run_id' => null,
             'items' => $results,
+            'total_videos' => $totalVideos,
         ];
     }
 
@@ -59,16 +68,28 @@ class YouTubeService
     public function searchVideos(string $query, int $maxResults = 3): array
     {
         $url = "{$this->baseUrl}/search";
-        $response = Http::timeout(20)->get($url, [
-            'part' => 'snippet',
-            'type' => 'video',
-            'q' => $query,
-            'maxResults' => max(1, min(10, $maxResults)),
-            'key' => $this->apiKey,
-        ]);
+        $response = Http::retry(2, 500, throw: false)
+            ->timeout(20)
+            ->get($url, [
+                'part' => 'snippet',
+                'type' => 'video',
+                'q' => $query,
+                'maxResults' => max(1, min(10, $maxResults)),
+                'key' => $this->apiKey,
+            ]);
 
         if (!$response->successful()) {
+            $status = $response->status();
+            $reason = $response->json('error.errors.0.reason', '');
             $errorMsg = $response->json('error.message', $response->body());
+
+            if ($status === 403) {
+                if ($reason === 'quotaExceeded') {
+                    throw new Exception("YouTube API Quota Exceeded. Silakan coba beberapa saat lagi atau gunakan API key baru.");
+                }
+                throw new Exception("YouTube API Forbidden: {$errorMsg}");
+            }
+
             throw new Exception("Gagal mencari video YouTube: {$errorMsg}");
         }
 
@@ -121,12 +142,14 @@ class YouTubeService
                 $params['pageToken'] = $nextPageToken;
             }
 
-            $response = Http::timeout(15)->get("{$this->baseUrl}/commentThreads", $params);
+            $response = Http::retry(2, 500, throw: false)
+                ->timeout(15)
+                ->get("{$this->baseUrl}/commentThreads", $params);
 
             if (!$response->successful()) {
                 $status = $response->status();
                 $err = $response->json('error.errors.0.reason', '');
-                
+
                 // If comments are disabled, skip gracefully without halting other videos
                 if ($err === 'commentsDisabled') {
                     Log::info("Komentar dinonaktifkan untuk video {$videoId}.");
@@ -159,7 +182,7 @@ class YouTubeService
                     'source_parent_id' => $videoId,
                     'author_name' => $topSnippet['authorDisplayName'] ?? null,
                     'content' => $text,
-                    'rating' => null, // YouTube tidak menyediakan rating bintang
+                    'rating' => null,
                     'published_at' => $topSnippet['publishedAt'] ?? null,
                     'metadata' => [
                         'like_count' => (int)($topSnippet['likeCount'] ?? 0),

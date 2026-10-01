@@ -3,6 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>Pemantau Sentimen Inovasi UMKM — Dashboard</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -44,19 +45,26 @@
                 </div>
                 <div>
                     <h1 class="text-lg font-bold text-slate-900 leading-tight">Pemantau Sentimen UMKM</h1>
-                    <p class="text-xs text-slate-500">Google Maps & YouTube Public Opinion Aggregator</p>
+                    <p class="text-xs text-slate-500">Async Collection & YouTube Relevance Aggregator</p>
                 </div>
             </div>
             <div class="flex items-center gap-3">
                 <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
                     <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                    MVP Production Ready
+                    RF-10 Async & Relevance
                 </span>
                 <form action="{{ route('sentiment.reprocess') }}" method="POST">
                     @csrf
-                    <button type="submit" class="px-3.5 py-1.5 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-lg transition-all flex items-center gap-1.5">
+                    <button type="submit" class="px-3 py-1.5 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-lg transition-all flex items-center gap-1.5 cursor-pointer">
                         <svg class="w-3.5 h-3.5 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
-                        Hitung Ulang Sentimen
+                        Hitung Sentimen
+                    </button>
+                </form>
+                <form action="{{ route('relevance.reprocess') }}" method="POST">
+                    @csrf
+                    <button type="submit" class="px-3 py-1.5 text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-lg transition-all flex items-center gap-1.5 cursor-pointer">
+                        <svg class="w-3.5 h-3.5 text-rose-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"></path></svg>
+                        Filter Relevansi YT
                     </button>
                 </form>
             </div>
@@ -88,30 +96,55 @@
             </div>
         @endif
 
+        <!-- Active Polling Progress Card (Dynamically displayed when collection is triggered) -->
+        <div id="pollingContainer" class="hidden bg-white rounded-2xl border-2 border-emerald-500 shadow-lg p-6 transition-all duration-300">
+            <div class="flex items-center justify-between mb-4">
+                <div class="flex items-center gap-3">
+                    <div class="w-8 h-8 rounded-full bg-emerald-100 flex items-center justify-center">
+                        <svg class="w-4 h-4 text-emerald-600 animate-spin" fill="none" viewBox="0 0 24 24">
+                            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                        </svg>
+                    </div>
+                    <div>
+                        <h3 class="text-base font-bold text-slate-900" id="pollingTitle">Pengumpulan Opini Sedang Berjalan (Background Worker)...</h3>
+                        <p class="text-xs text-slate-500">Worker mengeksekusi API, membersihkan noise, dan menghitung relevansi secara bertahap.</p>
+                    </div>
+                </div>
+                <span id="pollingStatusBadge" class="px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800">
+                    Proses Berjalan
+                </span>
+            </div>
+
+            <div id="pollingRunsList" class="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
+                <!-- Dynamically rendered run cards -->
+            </div>
+        </div>
+
         <!-- Grid Top: Input Form & Recent Status -->
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
             
-            <!-- Collection Form (T08) -->
+            <!-- Collection Form (RF-10 Async) -->
             <div class="lg:col-span-5 bg-white rounded-2xl border border-slate-200 shadow-sm p-6">
                 <div class="flex items-center justify-between mb-4">
                     <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
                         <svg class="w-5 h-5 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
-                        Mulai Koleksi Opini
+                        Mulai Koleksi Opini (Async Queue)
                     </h2>
-                    <span class="text-xs text-slate-400 font-mono">T08 UI</span>
+                    <span class="text-xs text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded font-mono font-semibold">RF-10</span>
                 </div>
                 
-                <form action="{{ route('collect') }}" method="POST" class="space-y-4">
+                <form id="collectionForm" action="{{ route('collect') }}" method="POST" class="space-y-4">
                     @csrf
                     <div>
                         <label for="keyword" class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Kata Kunci / Keyword *</label>
-                        <input type="text" name="keyword" id="keyword" required placeholder="Contoh: Kopi, Keripik Tempe, Batik..." value="{{ old('keyword', 'kopi') }}" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent transition-all">
+                        <input type="text" name="keyword" id="keyword" required placeholder="Contoh: Kopi, Martabak, Batik..." value="{{ old('keyword', 'kopi') }}" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent transition-all">
                     </div>
 
                     <div>
                         <label for="location" class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Lokasi / Wilayah</label>
                         <input type="text" name="location" id="location" placeholder="Contoh: Semarang, Solo, Yogyakarta..." value="{{ old('location', 'Semarang') }}" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent transition-all">
-                        <p class="text-[11px] text-slate-400 mt-1">Digunakan untuk filter Google Maps & memperluas konteks query YouTube.</p>
+                        <p class="text-[11px] text-slate-400 mt-1">Digunakan untuk pencarian Maps & konteks relevansi YouTube.</p>
                     </div>
 
                     <div class="pt-2 border-t border-slate-100">
@@ -139,33 +172,34 @@
                                 <option value="1">1 Entitas (Cepat)</option>
                                 <option value="2" selected>2 Entitas (Rekomendasi)</option>
                                 <option value="3">3 Entitas</option>
+                                <option value="5">5 Entitas</option>
                             </select>
                         </div>
                         <div>
                             <label for="max_opinions" class="block text-[11px] font-semibold text-slate-500 mb-1">Maks Opini / Entitas</label>
                             <select name="max_opinions" id="max_opinions" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-medium focus:outline-none focus:ring-2 focus:ring-emerald-500">
-                                <option value="5">5 Ulasan/Komentar</option>
-                                <option value="10" selected>10 Ulasan/Komentar</option>
-                                <option value="15">15 Ulasan/Komentar</option>
+                                <option value="5" selected>5 Ulasan/Komentar</option>
+                                <option value="10">10 Ulasan/Komentar</option>
+                                <option value="20">20 Ulasan/Komentar</option>
                             </select>
                         </div>
                     </div>
 
-                    <button type="submit" class="w-full py-3 px-4 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-sm shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2 mt-4 cursor-pointer">
+                    <button id="submitBtn" type="submit" class="w-full py-3 px-4 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-sm shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2 mt-4 cursor-pointer">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
-                        Mulai Pengumpulan Opini
+                        <span>Mulai Pengumpulan Opini</span>
                     </button>
                 </form>
             </div>
 
-            <!-- Recent Collection Runs Status (T07) -->
+            <!-- Recent Collection Runs Status -->
             <div class="lg:col-span-7 bg-white rounded-2xl border border-slate-200 shadow-sm p-6">
                 <div class="flex items-center justify-between mb-4">
                     <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
                         <svg class="w-5 h-5 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"></path></svg>
                         Riwayat Eksekusi Koleksi Terakhir
                     </h2>
-                    <span class="text-xs text-slate-400 font-mono">T07 Status</span>
+                    <span class="text-xs text-slate-400 font-mono">Status & Relevansi</span>
                 </div>
 
                 @if($recentRuns->isEmpty())
@@ -179,9 +213,10 @@
                                 <tr class="border-b border-slate-100 text-slate-400 uppercase tracking-wider font-semibold">
                                     <th class="pb-2.5">Target</th>
                                     <th class="pb-2.5">Platform</th>
-                                    <th class="pb-2.5">Status</th>
+                                    <th class="pb-2.5">Status / Phase</th>
                                     <th class="pb-2.5 text-center">Ditemukan</th>
-                                    <th class="pb-2.5 text-center">Baru</th>
+                                    <th class="pb-2.5 text-center">Relevan</th>
+                                    <th class="pb-2.5 text-center">Irrelevan</th>
                                     <th class="pb-2.5 text-center">Duplikat</th>
                                     <th class="pb-2.5 text-right">Waktu</th>
                                 </tr>
@@ -207,29 +242,35 @@
                                             @endif
                                         </td>
                                         <td class="py-3">
-                                            @if($run->status === 'success')
-                                                <span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold bg-emerald-100 text-emerald-800">
-                                                    ✓ Success
-                                                </span>
-                                            @elseif($run->status === 'running')
-                                                <span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold bg-amber-100 text-amber-800 animate-pulse">
-                                                    Running...
-                                                </span>
-                                            @elseif($run->status === 'failed')
-                                                <span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold bg-rose-100 text-rose-800" title="{{ $run->error_message }}">
-                                                    ✕ Failed
-                                                </span>
-                                            @else
-                                                <span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold bg-slate-100 text-slate-800">
-                                                    Pending
-                                                </span>
-                                            @endif
+                                            <div class="flex flex-col gap-0.5">
+                                                @if($run->status === 'success')
+                                                    <span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold bg-emerald-100 text-emerald-800 w-fit">
+                                                        ✓ Selesai
+                                                    </span>
+                                                @elseif($run->status === 'running')
+                                                    <span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold bg-amber-100 text-amber-800 animate-pulse w-fit">
+                                                        Running ({{ $run->phase }})
+                                                    </span>
+                                                @elseif($run->status === 'failed')
+                                                    <span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold bg-rose-100 text-rose-800 w-fit" title="{{ $run->error_message }}">
+                                                        ✕ Gagal
+                                                    </span>
+                                                @else
+                                                    <span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold bg-slate-100 text-slate-800 w-fit">
+                                                        Queued
+                                                    </span>
+                                                @endif
+                                                @if($run->source_type === 'youtube' && $run->progress_total)
+                                                    <span class="text-[10px] text-slate-400 font-mono">{{ $run->progress_current }}/{{ $run->progress_total }} video</span>
+                                                @endif
+                                            </div>
                                         </td>
                                         <td class="py-3 text-center font-mono font-medium text-slate-600">{{ $run->items_found }}</td>
-                                        <td class="py-3 text-center font-mono font-bold text-emerald-600">+{{ $run->items_saved }}</td>
+                                        <td class="py-3 text-center font-mono font-bold text-emerald-600">{{ $run->items_relevant }}</td>
+                                        <td class="py-3 text-center font-mono font-medium text-slate-400">{{ $run->items_irrelevant }}</td>
                                         <td class="py-3 text-center font-mono font-medium text-amber-600">{{ $run->items_duplicate }}</td>
                                         <td class="py-3 text-right text-slate-400 font-mono text-[11px]">
-                                            {{ $run->started_at ? $run->started_at->diffForHumans() : '-' }}
+                                            {{ $run->started_at ? $run->started_at->diffForHumans() : ($run->created_at ? $run->created_at->diffForHumans() : '-') }}
                                         </td>
                                     </tr>
                                 @endforeach
@@ -241,22 +282,25 @@
 
         </div>
 
-        <!-- Indicators Dashboard (T10) -->
+        <!-- Indicators Dashboard (RF-10.10: Exclusively Relevant Opinions) -->
         <section class="space-y-4">
             <div class="flex items-center justify-between">
-                <h2 class="text-lg font-bold text-slate-900 flex items-center gap-2">
-                    <svg class="w-5 h-5 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path></svg>
-                    Indikator Ringkas
-                </h2>
-                <span class="text-xs text-slate-400 font-mono">T10 Indicators</span>
+                <div>
+                    <h2 class="text-lg font-bold text-slate-900 flex items-center gap-2">
+                        <svg class="w-5 h-5 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path></svg>
+                        Indikator Sentimen UMKM
+                    </h2>
+                    <p class="text-xs text-slate-500">Hanya menghitung opini yang terverifikasi relevan dengan produk/inovasi UMKM (noise difilter)</p>
+                </div>
+                <span class="text-xs text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-md border border-emerald-200 font-mono font-semibold">Relevant Only</span>
             </div>
 
             <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
                 <!-- Total -->
                 <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-xs">
-                    <span class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Total Opini</span>
+                    <span class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Total Relevan</span>
                     <p class="text-2xl font-black text-slate-900 mt-1">{{ number_format($indicators['total_opinions']) }}</p>
-                    <span class="text-[11px] text-slate-400">Tersimpan di DB</span>
+                    <span class="text-[11px] text-slate-400">Opini Terverifikasi</span>
                 </div>
 
                 <!-- Google Maps -->
@@ -268,9 +312,9 @@
 
                 <!-- YouTube -->
                 <div class="bg-white p-4 rounded-xl border border-rose-100 shadow-xs bg-gradient-to-b from-rose-50/30 to-white">
-                    <span class="text-xs font-semibold text-rose-700 uppercase tracking-wider">YouTube</span>
+                    <span class="text-xs font-semibold text-rose-700 uppercase tracking-wider">YouTube Relevan</span>
                     <p class="text-2xl font-black text-rose-900 mt-1">{{ number_format($indicators['youtube_opinions']) }}</p>
-                    <span class="text-[11px] text-rose-600 font-medium">Komentar Video</span>
+                    <span class="text-[11px] text-rose-600 font-medium">Komentar Produk</span>
                 </div>
 
                 <!-- Positif -->
@@ -278,7 +322,7 @@
                     <span class="text-xs font-semibold text-emerald-700 uppercase tracking-wider">Sentimen Positif</span>
                     <p class="text-2xl font-black text-emerald-600 mt-1">{{ number_format($indicators['positive_opinions']) }}</p>
                     <span class="text-[11px] text-emerald-600 font-medium">
-                        {{ $indicators['total_opinions'] > 0 ? round(($indicators['positive_opinions'] / $indicators['total_opinions']) * 100) : 0 }}% dari total
+                        {{ $indicators['total_opinions'] > 0 ? round(($indicators['positive_opinions'] / $indicators['total_opinions']) * 100) : 0 }}% dari relevan
                     </span>
                 </div>
 
@@ -287,7 +331,7 @@
                     <span class="text-xs font-semibold text-slate-600 uppercase tracking-wider">Sentimen Netral</span>
                     <p class="text-2xl font-black text-slate-700 mt-1">{{ number_format($indicators['neutral_opinions']) }}</p>
                     <span class="text-[11px] text-slate-500 font-medium">
-                        {{ $indicators['total_opinions'] > 0 ? round(($indicators['neutral_opinions'] / $indicators['total_opinions']) * 100) : 0 }}% dari total
+                        {{ $indicators['total_opinions'] > 0 ? round(($indicators['neutral_opinions'] / $indicators['total_opinions']) * 100) : 0 }}% dari relevan
                     </span>
                 </div>
 
@@ -296,7 +340,7 @@
                     <span class="text-xs font-semibold text-amber-700 uppercase tracking-wider">Sentimen Negatif</span>
                     <p class="text-2xl font-black text-rose-600 mt-1">{{ number_format($indicators['negative_opinions']) }}</p>
                     <span class="text-[11px] text-amber-600 font-medium">
-                        {{ $indicators['total_opinions'] > 0 ? round(($indicators['negative_opinions'] / $indicators['total_opinions']) * 100) : 0 }}% dari total
+                        {{ $indicators['total_opinions'] > 0 ? round(($indicators['negative_opinions'] / $indicators['total_opinions']) * 100) : 0 }}% dari relevan
                     </span>
                 </div>
             </div>
@@ -306,7 +350,7 @@
                 <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-xs flex flex-wrap items-center gap-2">
                     <span class="text-xs font-bold text-slate-600 mr-2 flex items-center gap-1.5">
                         <svg class="w-4 h-4 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z"></path></svg>
-                        Kata Kunci Sering Muncul:
+                        Kata Kunci Sering Muncul (Opini Relevan):
                     </span>
                     @foreach($indicators['top_keywords'] as $kw)
                         <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-700 border border-slate-200">
@@ -318,17 +362,17 @@
             @endif
         </section>
 
-        <!-- Opinion Feed Section (T09) -->
+        <!-- Opinion Feed Section (RF-10.10: Relevansi Terverifikasi) -->
         <section class="space-y-4">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
                     <h2 class="text-lg font-bold text-slate-900 flex items-center gap-2">
                         <svg class="w-5 h-5 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 8h6v4H7V8z"></path></svg>
-                        Feed Opini Terpadu
+                        Feed Opini Terverifikasi
                     </h2>
-                    <p class="text-xs text-slate-500">Ulasan & komentar publik dari database (diurutkan berdasarkan tanggal terbaru)</p>
+                    <p class="text-xs text-slate-500">Hanya menampilkan komentar/ulasan dengan <code class="bg-slate-100 px-1 rounded text-emerald-700">relevance_status = relevant</code></p>
                 </div>
-                <span class="text-xs text-slate-400 font-mono self-start sm:self-auto">T09 Feed</span>
+                <span class="text-xs text-slate-400 font-mono self-start sm:self-auto">Filter Otomatis Noise YouTube</span>
             </div>
 
             <!-- Filter Toolbar -->
@@ -372,7 +416,7 @@
             @if($opinions->isEmpty())
                 <div class="bg-white rounded-2xl border border-slate-200 p-12 text-center text-slate-400">
                     <svg class="w-12 h-12 mx-auto text-slate-300 mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"></path></svg>
-                    <p class="text-base font-semibold text-slate-600">Tidak ada opini yang ditemukan</p>
+                    <p class="text-base font-semibold text-slate-600">Tidak ada opini relevan yang ditemukan</p>
                     <p class="text-xs text-slate-400 mt-1">Coba gunakan filter lain atau jalankan pengumpulan data baru melalui form di atas.</p>
                 </div>
             @else
@@ -408,6 +452,11 @@
                                                 <span class="text-slate-500 text-[11px] ml-1 font-mono">({{ $opinion->rating }}/5)</span>
                                             </span>
                                         @endif
+
+                                        <!-- Relevance Badge -->
+                                        <span class="inline-flex items-center text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200" title="Alasan: {{ $opinion->relevance_reason }} (Skor: {{ $opinion->relevance_score }})">
+                                            ✓ Relevan
+                                        </span>
                                     </div>
 
                                     <!-- Published At -->
@@ -479,8 +528,209 @@
 
     <!-- Footer -->
     <footer class="bg-white border-t border-slate-200 py-6 mt-12 text-center text-xs text-slate-400">
-        <p>Pemantau Sentimen Inovasi UMKM &mdash; Berbasis Laravel 11/12, MySQL, Apify, & YouTube Data API v3</p>
+        <p>Pemantau Sentimen Inovasi UMKM &mdash; Berbasis Laravel 11/12, MySQL, Database Queue, Apify, & YouTube Data API v3</p>
     </footer>
 
+    <!-- JavaScript: Asynchronous Collection & Live Polling (RF-10.6, Sections 26, 27, 84, 85) -->
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const form = document.getElementById('collectionForm');
+            const submitBtn = document.getElementById('submitBtn');
+            const pollingContainer = document.getElementById('pollingContainer');
+            const pollingTitle = document.getElementById('pollingTitle');
+            const pollingStatusBadge = document.getElementById('pollingStatusBadge');
+            const pollingRunsList = document.getElementById('pollingRunsList');
+            const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
+
+            form.addEventListener('submit', async (e) => {
+                e.preventDefault();
+
+                // 1. Disable submit button to prevent double-submit (Section 64)
+                submitBtn.disabled = true;
+                submitBtn.classList.add('opacity-75', 'cursor-not-allowed');
+                submitBtn.innerHTML = `
+                    <svg class="animate-spin -ml-1 mr-2 h-4 w-4 text-white inline" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                    </svg>
+                    <span>Mengirim ke Queue...</span>
+                `;
+
+                try {
+                    const formData = new FormData(form);
+                    const response = await fetch('{{ route("collect") }}', {
+                        method: 'POST',
+                        headers: {
+                            'Accept': 'application/json',
+                            'X-CSRF-TOKEN': csrfToken,
+                        },
+                        body: formData,
+                    });
+
+                    if (!response.ok && response.status !== 202) {
+                        const err = await response.json().catch(() => ({}));
+                        alert(err.message || 'Gagal memulai pengumpulan opini.');
+                        resetButton();
+                        return;
+                    }
+
+                    const payload = await response.json();
+                    const runs = payload.runs || [];
+
+                    if (runs.length === 0) {
+                        alert('Tidak ada source yang dipilih.');
+                        resetButton();
+                        return;
+                    }
+
+                    // 2. Reveal Polling Container
+                    pollingContainer.classList.remove('hidden');
+                    pollingContainer.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+
+                    // Initial render of runs
+                    renderRunCards(runs);
+
+                    // 3. Start Polling Loop (Section 85)
+                    const runIds = runs.map(r => r.id);
+                    pollRuns(runIds);
+
+                } catch (error) {
+                    console.error('Fetch error:', error);
+                    alert('Terjadi kesalahan koneksi saat mengirim permintaan.');
+                    resetButton();
+                }
+            });
+
+            function resetButton() {
+                submitBtn.disabled = false;
+                submitBtn.classList.remove('opacity-75', 'cursor-not-allowed');
+                submitBtn.innerHTML = `
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
+                    <span>Mulai Pengumpulan Opini</span>
+                `;
+            }
+
+            async function pollRuns(runIds) {
+                const params = new URLSearchParams();
+                runIds.forEach(id => params.append('ids[]', id));
+
+                try {
+                    const response = await fetch(`{{ route("collection-runs.status") }}?${params.toString()}`, {
+                        headers: { 'Accept': 'application/json' }
+                    });
+
+                    if (!response.ok) {
+                        setTimeout(() => pollRuns(runIds), 2000);
+                        return;
+                    }
+
+                    const data = await response.json();
+                    const runs = data.runs || [];
+
+                    renderRunCards(runs);
+
+                    const hasUnfinished = runs.some(r => !['success', 'failed'].includes(r.status));
+
+                    if (hasUnfinished) {
+                        setTimeout(() => pollRuns(runIds), 2000);
+                    } else {
+                        // All finished!
+                        pollingTitle.textContent = 'Semua Pekerjaan Selesai! Memperbarui Halaman...';
+                        pollingStatusBadge.className = 'px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800';
+                        pollingStatusBadge.textContent = 'Selesai';
+
+                        setTimeout(() => {
+                            window.location.reload();
+                        }, 1500);
+                    }
+                } catch (err) {
+                    console.warn('Polling error, retrying in 2s...', err);
+                    setTimeout(() => pollRuns(runIds), 2000);
+                }
+            }
+
+            function renderRunCards(runs) {
+                pollingRunsList.innerHTML = '';
+
+                runs.forEach(run => {
+                    const isMaps = run.source_type === 'google_maps';
+                    const platformName = isMaps ? 'Google Maps' : 'YouTube';
+                    const platformBg = isMaps ? 'bg-teal-50 border-teal-200 text-teal-800' : 'bg-rose-50 border-rose-200 text-rose-800';
+
+                    let statusBadge = '';
+                    if (run.status === 'success') {
+                        statusBadge = '<span class="px-2 py-0.5 rounded text-[11px] font-bold bg-emerald-100 text-emerald-800">✓ Selesai</span>';
+                    } else if (run.status === 'running') {
+                        statusBadge = `<span class="px-2 py-0.5 rounded text-[11px] font-bold bg-amber-100 text-amber-800 animate-pulse">Running: ${run.phase || 'collecting'}</span>`;
+                    } else if (run.status === 'failed') {
+                        statusBadge = '<span class="px-2 py-0.5 rounded text-[11px] font-bold bg-rose-100 text-rose-800">✕ Gagal</span>';
+                    } else {
+                        statusBadge = '<span class="px-2 py-0.5 rounded text-[11px] font-bold bg-slate-100 text-slate-700">Queued</span>';
+                    }
+
+                    let progressDetail = '';
+                    if (isMaps) {
+                        if (run.status === 'running') {
+                            progressDetail = '<p class="text-xs text-teal-700 font-medium animate-pulse mt-2">Sedang mengambil ulasan dari Apify...</p>';
+                        } else if (run.status === 'success') {
+                            progressDetail = `<p class="text-xs text-slate-600 mt-2">${run.items_saved} ulasan baru disimpan.</p>`;
+                        }
+                    } else {
+                        // YouTube
+                        if (run.progress_total) {
+                            progressDetail = `
+                                <div class="mt-2">
+                                    <div class="flex justify-between text-[11px] text-slate-500 mb-1">
+                                        <span>Progress Video:</span>
+                                        <span class="font-mono font-bold">${run.progress_current || 0} / ${run.progress_total} Video</span>
+                                    </div>
+                                    <div class="w-full bg-slate-100 h-1.5 rounded-full overflow-hidden">
+                                        <div class="bg-rose-500 h-full rounded-full transition-all duration-300" style="width: ${Math.round(((run.progress_current || 0) / run.progress_total) * 100)}%"></div>
+                                    </div>
+                                </div>
+                            `;
+                        } else if (run.status === 'running') {
+                            progressDetail = '<p class="text-xs text-rose-700 font-medium animate-pulse mt-2">Sedang mencari video dan komentar YouTube...</p>';
+                        }
+                    }
+
+                    if (run.error_message) {
+                        progressDetail += `<p class="text-xs text-rose-600 mt-1 font-medium">Error: ${run.error_message}</p>`;
+                    }
+
+                    const card = document.createElement('div');
+                    card.className = 'p-4 rounded-xl border border-slate-200 bg-slate-50/50';
+                    card.innerHTML = `
+                        <div class="flex items-center justify-between">
+                            <span class="inline-flex items-center gap-1.5 font-bold text-xs px-2.5 py-0.5 rounded-md border ${platformBg}">
+                                ${platformName}
+                            </span>
+                            ${statusBadge}
+                        </div>
+                        ${progressDetail}
+                        <div class="grid grid-cols-4 gap-2 mt-3 pt-3 border-t border-slate-200/60 text-center font-mono text-[11px]">
+                            <div class="bg-white p-1.5 rounded border border-slate-200">
+                                <span class="block text-[10px] text-slate-400 font-sans">Ditemukan</span>
+                                <span class="font-bold text-slate-700">${run.items_found || 0}</span>
+                            </div>
+                            <div class="bg-white p-1.5 rounded border border-emerald-200">
+                                <span class="block text-[10px] text-emerald-600 font-sans">Relevan</span>
+                                <span class="font-bold text-emerald-700">${run.items_relevant || 0}</span>
+                            </div>
+                            <div class="bg-white p-1.5 rounded border border-slate-200">
+                                <span class="block text-[10px] text-slate-400 font-sans">Irrelevan</span>
+                                <span class="font-bold text-slate-500">${run.items_irrelevant || 0}</span>
+                            </div>
+                            <div class="bg-white p-1.5 rounded border border-amber-200">
+                                <span class="block text-[10px] text-amber-600 font-sans">Duplikat</span>
+                                <span class="font-bold text-amber-700">${run.items_duplicate || 0}</span>
+                            </div>
+                        </div>
+                    `;
+                    pollingRunsList.appendChild(card);
+                });
+            }
+        });
+    </script>
 </body>
 </html>

@@ -78,6 +78,7 @@ class DashboardFeedTest extends TestCase
             'rating' => null,
             'collected_at' => now(),
             'sentiment' => 'negative',
+            'relevance_status' => 'relevant',
         ]);
 
         $indicators = $indicatorService->getIndicators();
@@ -111,6 +112,7 @@ class DashboardFeedTest extends TestCase
             'external_id' => 'op_g2',
             'content' => 'Opini dari Google Maps khusus',
             'collected_at' => now(),
+            'relevance_status' => 'relevant',
         ]);
 
         Opinion::create([
@@ -119,6 +121,7 @@ class DashboardFeedTest extends TestCase
             'external_id' => 'op_y2',
             'content' => 'Opini dari YouTube khusus',
             'collected_at' => now(),
+            'relevance_status' => 'relevant',
         ]);
 
         // Filter Google Maps

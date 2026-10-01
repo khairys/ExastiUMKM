@@ -287,11 +287,17 @@ Google Maps
 | `id`                   | BIGINT UNSIGNED |   No | auto      | Primary key                                 |
 | `collection_target_id` | BIGINT UNSIGNED |   No | -         | FK ke `collection_targets`                  |
 | `source_type`          | VARCHAR(30)     |   No | -         | `google_maps` atau `youtube`                |
-| `status`               | VARCHAR(20)     |   No | `pending` | Status run                                  |
+| `status`               | VARCHAR(20)     |   No | `pending` | Status run (`pending`, `running`, `success`, `failed`) |
+| `phase`                | VARCHAR(30)     |   No | `queued`  | Aktivitas run (`queued`, `collecting`, `persisting`, `analyzing`, `completed`, `failed`) |
 | `external_run_id`      | VARCHAR(255)    |  Yes | NULL      | ID run eksternal, mis. Apify run ID         |
 | `items_found`          | INT UNSIGNED    |   No | 0         | Jumlah item yang ditemukan                  |
 | `items_saved`          | INT UNSIGNED    |   No | 0         | Jumlah item baru yang disimpan              |
 | `items_duplicate`      | INT UNSIGNED    |   No | 0         | Jumlah item yang diabaikan karena duplicate |
+| `progress_current`     | INT UNSIGNED    |   No | 0         | Progress entitas (mis. video diproses)      |
+| `progress_total`       | INT UNSIGNED    |  Yes | NULL      | Total entitas yang akan diproses            |
+| `items_relevant`       | INT UNSIGNED    |   No | 0         | Jumlah item dengan status relevant          |
+| `items_irrelevant`     | INT UNSIGNED    |   No | 0         | Jumlah item dengan status irrelevant        |
+| `items_uncertain`      | INT UNSIGNED    |   No | 0         | Jumlah item dengan status uncertain         |
 | `started_at`           | TIMESTAMP       |  Yes | NULL      | Waktu mulai                                 |
 | `finished_at`          | TIMESTAMP       |  Yes | NULL      | Waktu selesai                               |
 | `error_message`        | TEXT            |  Yes | NULL      | Pesan error bila gagal                      |
@@ -611,6 +617,10 @@ opinions
 | `published_at`     | TIMESTAMP        |  Yes | NULL    | Waktu publikasi opini             |
 | `collected_at`     | TIMESTAMP        |   No | -       | Waktu data dikumpulkan            |
 | `sentiment`        | VARCHAR(20)      |  Yes | NULL    | `positive`, `neutral`, `negative` |
+| `relevance_status` | VARCHAR(20)      |   No | `pending` | `pending`, `relevant`, `uncertain`, `irrelevant` |
+| `relevance_score`  | SMALLINT         |  Yes | NULL    | Skor numerik rule-based relevance |
+| `relevance_method` | VARCHAR(30)      |  Yes | NULL    | `rule_based`, `source_native`     |
+| `relevance_reason` | VARCHAR(50)      |  Yes | NULL    | Alasan kode relevansi             |
 | `metadata`         | JSON             |  Yes | NULL    | Data tambahan                     |
 | `created_at`       | TIMESTAMP        |   No | -       | Laravel timestamp                 |
 | `updated_at`       | TIMESTAMP        |   No | -       | Laravel timestamp                 |

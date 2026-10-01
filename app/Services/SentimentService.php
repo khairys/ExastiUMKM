@@ -88,7 +88,7 @@ class SentimentService
      */
     public function processBatch(bool $onlyUnprocessed = false): int
     {
-        $query = Opinion::query();
+        $query = Opinion::query()->where('relevance_status', 'relevant');
         if ($onlyUnprocessed) {
             $query->whereNull('sentiment');
         }
