@@ -1,58 +1,44 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# UMKM Sentiment Monitor (Laravel prototype)
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+A prototype that collects public opinions about small businesses (UMKM) from Google Maps and YouTube, merges them into one feed, and adds basic sentiment indicators. I built it as an early prototype for the final case of the **EXASTI 2.0 Web App Competition** (Universitas Negeri Jakarta, 2026). Our team's final submission, [Dashboard Analyzer](https://github.com/ZoeMohamed/Dashboard-Analyzer), won **2nd place**.
 
-## About Laravel
-
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
-
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
-
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
-
-## Learning Laravel
-
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
-
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
-
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
-
-## Agentic Development
-
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
-
-```bash
-composer require laravel/boost --dev
-
-php artisan boost:install
+## How it works
+```
+Keyword + location
+   → submit form (HTTP 202 Accepted)
+   → queued collection jobs (database queue)
+   → Google Maps reviews (Apify) + YouTube comments (YouTube Data API v3)
+   → normalization and deduplication
+   → relevance filtering (rule-based for YouTube)
+   → sentiment analysis (relevant opinions only)
+   → progressive persistence + status polling
+   → timeline feed and basic indicators
 ```
 
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
+## Features
+- **Asynchronous collection**: requests return immediately and the UI polls the run status while workers collect data.
+- **Multi-source normalization** into a single `opinions` model, with deduplication across runs.
+- **Relevance filtering** to drop YouTube comments unrelated to the business.
+- **Lexicon-based Indonesian sentiment** with negation handling (for example "tidak enak"), combined with star ratings when available.
+- **Dashboard**: opinion feed, target switcher, indicators, light/dark theme.
+- **Tests** for async collection, integration, feed, relevance, and YouTube candidate selection.
 
-## Contributing
+## Tech stack
+PHP 8.3 · Laravel 13 · Database queue · Apify API · YouTube Data API v3 · Blade · Vite · PHPUnit
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+## Documentation
+`docs/` contains the MVP specification, data source contracts, data model, and development notes (Indonesian).
 
-## Code of Conduct
+## Running locally
+```bash
+composer install
+npm install && npm run build
+cp .env.example .env          # fill APIFY_TOKEN and YOUTUBE_API_KEY
+php artisan key:generate
+php artisan migrate
+php artisan queue:work        # in a separate terminal
+php artisan serve
+```
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
-
-## Security Vulnerabilities
-
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
-
-## License
-
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+## Author
+[@khairys](https://github.com/khairys)
